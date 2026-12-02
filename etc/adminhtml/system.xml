@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="mago">
+            <!-- Default scope only: the assistant runs in the admin, where no website picks the credentials -->
+            <group id="creditsafe" translate="label comment" type="text" sortOrder="910" showInDefault="1">
+                <label>Creditsafe</label>
+                <comment>Your Creditsafe Connect API account. Each credit report can use up its credits.</comment>
+                <field id="environment" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Environment</label>
+                    <comment>New Creditsafe accounts start on the sandbox.</comment>
+                    <source_model>MagoAssistant\Creditsafe\Model\Config\Source\Environment</source_model>
+                </field>
+                <field id="username" translate="label" type="text" sortOrder="20" showInDefault="1">
+                    <label>Username</label>
+                </field>
+                <field id="password" translate="label" type="obscure" sortOrder="30" showInDefault="1">
+                    <label>Password</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

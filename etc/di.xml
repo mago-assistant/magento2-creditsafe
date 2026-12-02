@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MagoAssistant\Mago\Service\Tool\ToolRegistry">
+        <arguments>
+            <argument name="tools" xsi:type="array">
+                <item name="creditsafe_search_criteria" xsi:type="object">MagoAssistant\Creditsafe\Service\Tool\SearchCriteria</item>
+                <item name="creditsafe_search_company" xsi:type="object">MagoAssistant\Creditsafe\Service\Tool\SearchCompany</item>
+                <item name="creditsafe_get_credit_report" xsi:type="object">MagoAssistant\Creditsafe\Service\Tool\CreditReport</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
