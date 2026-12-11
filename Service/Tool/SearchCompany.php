@@ -128,11 +128,15 @@ class SearchCompany implements ToolInterface
 
     public function getInstructions(): string
     {
-        return 'Show the matches with name, registration number, address and status, and let the user '
-            . 'confirm which company is meant before ordering a credit report: a report can use up '
-            . 'Creditsafe credits. When total is larger than the number of companies shown, say so and '
-            . 'suggest a more specific search. When nothing is found, say that Creditsafe found no match, '
-            . 'not that the company does not exist. Mention a status other than active.';
+        return 'Show the matches with name, registration number, address, status and connect_id, and let the '
+            . 'user confirm which company is meant before ordering a credit report. Always write the connect_id '
+            . 'in your reply, also for a single match; in a list put it in each item\'s meta, for example "Reg. '
+            . 'no 342888930000 · Active · NL-X-342888930000". After the user confirms you no longer see this '
+            . 'tool result, and the registration number is not a connect_id. Do not ask the user for a '
+            . 'connect_id; a name or number from the list is enough. A report can use up Creditsafe credits. '
+            . 'When total is larger than the number of companies shown, say so and suggest a more specific '
+            . 'search. When nothing is found, say that Creditsafe found no match, not that the company does not '
+            . 'exist. Mention a status other than active.';
     }
 
     /**
