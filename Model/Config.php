@@ -7,7 +7,6 @@ declare(strict_types=1);
 namespace MagoAssistant\Creditsafe\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\Encryption\EncryptorInterface;
 
 /**
  * The Creditsafe account the add-on talks to. Read at default scope: the assistant runs in the admin,
@@ -28,8 +27,7 @@ class Config
     ];
 
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig,
-        private readonly EncryptorInterface $encryptor
+        private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
 
@@ -43,11 +41,12 @@ class Config
         return trim((string)$this->scopeConfig->getValue(self::XML_PATH_USERNAME));
     }
 
+    /**
+     * Already decrypted: the backend_model on the field in config.xml makes the config loader do that.
+     */
     public function getPassword(): string
     {
-        $stored = (string)$this->scopeConfig->getValue(self::XML_PATH_PASSWORD);
-
-        return $stored === '' ? '' : $this->encryptor->decrypt($stored);
+        return (string)$this->scopeConfig->getValue(self::XML_PATH_PASSWORD);
     }
 
     /**

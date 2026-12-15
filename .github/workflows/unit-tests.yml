@@ -61,7 +61,11 @@ jobs:
       # Mago core comes along as a dependency: bundled with Mage-OS, from Packagist otherwise
       - name: Add the add-on
         working-directory: ${{ steps.setup-magento.outputs.path }}
+        # Magento itself requires predis/predis ^2.0, and Composer refuses to resolve versions with these
+        # open advisories. Only those two are ignored; the add-on does not use predis.
         run: |
+          jq '.config.audit.ignore += ["PKSA-b567-hr8h-6y87", "PKSA-f9j7-4qg7-xnh7"]' composer.json > composer.tmp
+          mv composer.tmp composer.json
           composer config repositories.local path "$GITHUB_WORKSPACE"
           composer require --no-install "mago-assistant/magento2-creditsafe:@dev"
 

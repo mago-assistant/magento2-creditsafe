@@ -128,11 +128,21 @@ class SearchCompany implements ToolInterface
 
     public function getInstructions(): string
     {
-        return 'Show the matches with name, registration number, address and status, and let the user '
-            . 'confirm which company is meant before ordering a credit report: a report can use up '
-            . 'Creditsafe credits. When total is larger than the number of companies shown, say so and '
-            . 'suggest a more specific search. When nothing is found, say that Creditsafe found no match, '
-            . 'not that the company does not exist. Mention a status other than active.';
+        return 'Show the matches with name, registration number, address, status and connect_id, and let the '
+            . 'user confirm which company is meant. Name, address and VAT number come back as tokens like '
+            . 'mago://name_1: the panel shows the admin the real value, so write each match\'s own token as it '
+            . 'came back, also in a list item\'s title. Never replace it with the search term or another '
+            . 'match\'s name: several matches can share part of a name, and the admin must see which is which. '
+            . 'Only order a credit report after that confirmation. Always write the connect_id in your reply, '
+            . 'also for a single match; in a list put it in each item\'s meta, for example "Reg. '
+            . 'no 342888930000 · Active · NL-X-342888930000". After the user confirms you no longer see this '
+            . 'tool result, and the registration number is not a connect_id. End by asking which company the '
+            . 'user means, for example "Which of these companies do you want the credit report for?". Never '
+            . 'ask the user to type a registration number or connect_id: pointing at a company in the list, by '
+            . 'name or position, is enough. A report can use up Creditsafe credits. '
+            . 'When total is larger than the number of companies shown, say so and suggest a more specific '
+            . 'search. When nothing is found, say that Creditsafe found no match, not that the company does not '
+            . 'exist. Mention a status other than active.';
     }
 
     /**
