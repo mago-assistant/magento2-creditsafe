@@ -128,21 +128,22 @@ class SearchCompany implements ToolInterface
 
     public function getInstructions(): string
     {
-        return 'Show the matches with name, registration number, address, status and connect_id, and let the '
-            . 'user confirm which company is meant. Name, address and VAT number come back as tokens like '
-            . 'mago://name_1: the panel shows the admin the real value, so write each match\'s own token as it '
-            . 'came back, also in a list item\'s title. Never replace it with the search term or another '
-            . 'match\'s name: several matches can share part of a name, and the admin must see which is which. '
-            . 'Only order a credit report after that confirmation. Always write the connect_id in your reply, '
-            . 'also for a single match; in a list put it in each item\'s meta, for example "Reg. '
-            . 'no 342888930000 · Active · NL-X-342888930000". After the user confirms you no longer see this '
-            . 'tool result, and the registration number is not a connect_id. End by asking which company the '
-            . 'user means, for example "Which of these companies do you want the credit report for?". Never '
-            . 'ask the user to type a registration number or connect_id: pointing at a company in the list, by '
-            . 'name or position, is enough. A report can use up Creditsafe credits. '
-            . 'When total is larger than the number of companies shown, say so and suggest a more specific '
-            . 'search. When nothing is found, say that Creditsafe found no match, not that the company does not '
-            . 'exist. Mention a status other than active.';
+        return 'Let the user pick the company before you order a credit report: a report can use up Creditsafe '
+            . 'credits. Write in the language of the user\'s question. With more than one match, ask which of '
+            . 'these companies they want the credit report for, followed by a choices widget with one option per '
+            . 'match, instead of a list. Make each label a short request, in the language of your answer, for '
+            . 'that company\'s credit report: shaped like "<credit report for> mago://name_1 (<status>) · '
+            . 'NL-X-342888930000", with the match\'s own name token as it came back and its connect_id, the parts '
+            . 'in angle brackets written in the language of your answer, the status too, and the label starting '
+            . 'with a capital letter. Let "other" refine the search. A click sends the label as the user\'s next '
+            . 'message: that is how the connect_id reaches you, since by then you no longer see this tool result, '
+            . 'and its wording keeps the conversation in the user\'s language. Never replace a name token with '
+            . 'the search term or another match\'s name, since matches can share part of a name. With one match, '
+            . 'show its name, registration number, address, status and connect_id, and ask whether to order its '
+            . 'report. The registration number is not a connect_id, and never ask the user to type either. When '
+            . 'total is larger than the number of companies shown, say so and suggest a more specific search. '
+            . 'When nothing is found, say that Creditsafe found no match, not that the company does not exist. '
+            . 'Mention a status other than active.';
     }
 
     /**

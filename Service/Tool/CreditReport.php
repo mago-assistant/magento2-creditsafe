@@ -141,15 +141,26 @@ class CreditReport implements ToolInterface
 
     public function getInstructions(): string
     {
-        return 'Present the report like this. Start with the company status: when is_active is false, or '
-            . 'the status is bankrupt, dissolved or in liquidation, open with a clear warning. Show the '
-            . 'risk as 🟢 low, 🟠 medium or 🔴 high (or "not rated" with the rating description), with the '
-            . 'rating letter and score, and the recommended credit limit with its currency. Mention the '
-            . 'payment behaviour when present and the latest key figures with their year end. Always say '
-            . 'the report date. Present any credit advice as Creditsafe\'s recommendation, not as a '
-            . 'decision of your own; for a question about a credit limit, compare the requested amount '
-            . 'with Creditsafe\'s recommended limit and, when available, the customer\'s order history '
-            . 'from the order tools. When missing_sections is not empty, say those parts were not available.';
+        return 'Answer in the language the user wrote their questions in. A message that is only a picked option, '
+            . 'such as a company name with its status and connect_id, does not change that language: keep the '
+            . 'language of the user\'s earlier messages. Write everything in that language: the row and column '
+            . 'labels, and the values too, such as the status, the risk in the badge, the payment behaviour and '
+            . 'Creditsafe\'s rating description, which you translate. Lay the report out like this. When '
+            . 'is_active is false, or the status is bankrupt, dissolved or in liquidation, open with a callout '
+            . 'widget, tone danger, that warns about it. Then a record widget titled with the company\'s name '
+            . 'token as it came back, its badge the risk as "🟢 <low risk>" with tone ok, "🟠 <medium risk>" with '
+            . 'tone warn, "🔴 <high risk>" with tone danger or "<not rated>", the part in angle brackets written '
+            . 'in the language of your answer, and rows for the status, the rating letter with score and '
+            . 'description, the recommended credit limit with its currency, the payment behaviour when present '
+            . '(days beyond terms, with the industry figure when present) and the report date. Then the key '
+            . 'figures as a table widget with exactly three columns, the figure, the latest year end and the year '
+            . 'before (the dates as column labels), and one row per figure, at most five: revenue, operating '
+            . 'profit, profit after tax, shareholders\' equity and working capital, leaving out the ones '
+            . 'Creditsafe did not return. End with one short sentence that presents the credit advice as '
+            . 'Creditsafe\'s recommendation, not as a decision of your own. For a question about a credit limit, '
+            . 'compare the requested amount with Creditsafe\'s recommended limit and, when available, the '
+            . 'customer\'s order history from the order tools. When missing_sections is not empty, say which '
+            . 'parts were not available.';
     }
 
     /**
