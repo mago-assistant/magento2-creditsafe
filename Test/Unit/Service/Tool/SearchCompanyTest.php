@@ -10,6 +10,7 @@ use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
 use MagoAssistant\Creditsafe\Service\Tool\SearchCompany;
 use MagoAssistant\Mago\Service\Privacy\ConversationVault;
+use MagoAssistant\Mago\Service\Privacy\PiiClass;
 use MagoAssistant\Mago\Service\Privacy\PiiHeuristic;
 use MagoAssistant\Mago\Service\Privacy\PrivacyFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -106,6 +107,16 @@ class SearchCompanyTest extends TestCase
             $tool->getFieldClassification(),
             $tool->execute(['country' => 'NL', 'name' => 'Acme'])
         ));
+    }
+
+    public function testOnlyTheCountryAndTheNumberOfMatchesReachTheModelUnmasked(): void
+    {
+        $public = array_keys(array_filter(
+            (new SearchCompany($this->createStub(Client::class)))->getFieldClassification(),
+            static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
+        ));
+
+        self::assertSame(['country', 'total'], $public);
     }
 
     public function testItLimitsTheNumberOfMatches(): void

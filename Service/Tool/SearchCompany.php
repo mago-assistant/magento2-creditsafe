@@ -102,48 +102,50 @@ class SearchCompany implements ToolInterface
     }
 
     /**
-     * A company name and address are public record for a limited company, but for a sole trader they
-     * are a person's name and home address, and the VAT number identifies that person too. Creditsafe
-     * returns both kinds, so these are masked: the panel shows the administrator the real values.
+     * Every value Creditsafe returns is masked, not only the name, address and VAT number that can
+     * identify a sole trader: the results are Creditsafe's data and stay between Creditsafe, the store
+     * and the administrator. The panel shows the real values. Only the number of matches crosses, so
+     * the model can suggest a narrower search, next to the country the search asked for.
      *
      * @return array<string, array<int, string>>
      */
     public function getFieldClassification(string $action = ''): array
     {
-        return [
-            'country' => [PiiClass::PUBLIC],
-            'total' => [PiiClass::PUBLIC],
-            'connect_id' => [PiiClass::PUBLIC],
-            'name' => [PiiClass::TOKENISE, 'name'],
-            'address' => [PiiClass::TOKENISE, 'address'],
-            'reg_number' => [PiiClass::PUBLIC],
-            'vat_number' => [PiiClass::TOKENISE, 'vat'],
-            'status' => [PiiClass::PUBLIC],
-            'status_description' => [PiiClass::PUBLIC],
-            'type' => [PiiClass::PUBLIC],
-            'office_type' => [PiiClass::PUBLIC],
-            'date_of_latest_accounts' => [PiiClass::PUBLIC],
+        $tokenTypes = [
+            'connect_id' => 'connectid',
+            'name' => 'name',
+            'address' => 'address',
+            'reg_number' => 'regnumber',
+            'vat_number' => 'vat',
+            'status' => 'status',
+            'status_description' => 'status',
+            'type' => 'companytype',
+            'office_type' => 'officetype',
+            'date_of_latest_accounts' => 'date',
         ];
+
+        return ['country' => [PiiClass::PUBLIC], 'total' => [PiiClass::PUBLIC]]
+            + array_map(static fn (string $type) => [PiiClass::TOKENISE, $type], $tokenTypes);
     }
 
     public function getInstructions(): string
     {
         return 'Let the user pick the company before you order a credit report: a report can use up Creditsafe '
-            . 'credits. Write in the language of the user\'s question. With more than one match, ask which of '
-            . 'these companies they want the credit report for, followed by a choices widget with one option per '
-            . 'match, instead of a list. Make each label a short request, in the language of your answer, for '
-            . 'that company\'s credit report: shaped like "<credit report for> mago://name_1 (<status>) · '
-            . 'NL-X-342888930000", with the match\'s own name token as it came back and its connect_id, the parts '
-            . 'in angle brackets written in the language of your answer, the status too, and the label starting '
-            . 'with a capital letter. Let "other" refine the search. A click sends the label as the user\'s next '
-            . 'message: that is how the connect_id reaches you, since by then you no longer see this tool result, '
-            . 'and its wording keeps the conversation in the user\'s language. Never replace a name token with '
-            . 'the search term or another match\'s name, since matches can share part of a name. With one match, '
-            . 'show its name, registration number, address, status and connect_id, and ask whether to order its '
-            . 'report. The registration number is not a connect_id, and never ask the user to type either. When '
-            . 'total is larger than the number of companies shown, say so and suggest a more specific search. '
-            . 'When nothing is found, say that Creditsafe found no match, not that the company does not exist. '
-            . 'Mention a status other than active.';
+            . 'credits. Write in the language of the user\'s question. Every value of a match reaches you as a '
+            . 'token (mago://type_N); the panel shows the administrator the real value, so put each token in your '
+            . 'answer exactly as it came back and never guess what it stands for. With more than one match, ask '
+            . 'which of these companies they want the credit report for, followed by a choices widget with one '
+            . 'option per match, instead of a list. Make each label a short request for that company\'s credit '
+            . 'report, shaped like "<credit report for> mago://name_1 (mago://status_1) · mago://connectid_1" '
+            . 'with that match\'s own tokens, the part in angle brackets written in the language of your answer '
+            . 'and starting with a capital letter. Let "other" refine the search. A click sends the label as the '
+            . 'user\'s next message: that is how the connect_id reaches you, since by then you no longer see this '
+            . 'tool result, and its wording keeps the conversation in the user\'s language. Never swap the tokens '
+            . 'of two matches. With one match, show its name, registration number, address, status and '
+            . 'connect_id, and ask whether to order its report. The registration number is not a connect_id, and '
+            . 'never ask the user to type either. When total is larger than the number of companies shown, say so '
+            . 'and suggest a more specific search. When nothing is found, say that Creditsafe found no match, not '
+            . 'that the company does not exist.';
     }
 
     /**

@@ -10,6 +10,7 @@ use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
 use MagoAssistant\Mago\Api\Tool\ToolInterface;
 use MagoAssistant\Mago\Service\Privacy\PiiClass;
+use Magento\Framework\Locale\ResolverInterface;
 
 /**
  * Orders a company's credit report and hands the model the part a credit decision needs: rating,
@@ -31,7 +32,8 @@ class CreditReport implements ToolInterface
     ];
 
     public function __construct(
-        private readonly Client $client
+        private readonly Client $client,
+        private readonly ResolverInterface $localeResolver
     ) {
     }
 
@@ -89,78 +91,81 @@ class CreditReport implements ToolInterface
     }
 
     /**
-     * Name, address and VAT number are masked for the same reason as in creditsafe_search_company: for
-     * a sole trader they identify a person. Directors and shareholders are not returned at all.
+     * Every value Creditsafe returns is masked, not only what identifies a person: the report itself is
+     * Creditsafe's data and stays between Creditsafe, the store and the administrator. The model lays
+     * the report out with tokens and the panel shows the real values. Only the risk band crosses, so
+     * the badge can get its colour and an inactive company its warning. Directors and shareholders
+     * are not returned at all.
      *
      * @return array<string, array<int, string>>
      */
     public function getFieldClassification(string $action = ''): array
     {
-        $public = [PiiClass::PUBLIC];
-
-        return [
-            'connect_id' => $public,
-            'report_date' => $public,
-            'name' => [PiiClass::TOKENISE, 'name'],
-            'address' => [PiiClass::TOKENISE, 'address'],
-            'vat_number' => [PiiClass::TOKENISE, 'vat'],
-            'reg_number' => $public,
-            'country' => $public,
-            'status' => $public,
-            'status_description' => $public,
-            'is_active' => $public,
-            'legal_form' => $public,
-            'registration_date' => $public,
-            'main_activity' => $public,
-            'rating' => $public,
-            'rating_description' => $public,
-            'risk' => $public,
-            'score' => $public,
-            'score_min' => $public,
-            'score_max' => $public,
-            'score_description' => $public,
-            'credit_limit' => $public,
-            'currency' => $public,
-            'previous_rating' => $public,
-            'previous_rating_description' => $public,
-            'rating_changed_on' => $public,
-            'days_beyond_terms' => $public,
-            'industry_days_beyond_terms' => $public,
-            'payment_trend' => $public,
-            'year_end' => $public,
-            'revenue' => $public,
-            'operating_profit' => $public,
-            'profit_after_tax' => $public,
-            'total_assets' => $public,
-            'total_liabilities' => $public,
-            'shareholders_equity' => $public,
-            'working_capital' => $public,
-            'missing_sections' => $public,
+        $tokenTypes = [
+            'connect_id' => 'connectid',
+            'report_date' => 'date',
+            'name' => 'name',
+            'address' => 'address',
+            'vat_number' => 'vat',
+            'reg_number' => 'regnumber',
+            'country' => 'country',
+            'status' => 'status',
+            'status_description' => 'status',
+            'legal_form' => 'legalform',
+            'registration_date' => 'date',
+            'main_activity' => 'activity',
+            'rating' => 'rating',
+            'rating_description' => 'rating',
+            'score' => 'score',
+            'score_min' => 'score',
+            'score_max' => 'score',
+            'score_description' => 'score',
+            'credit_limit' => 'amount',
+            'previous_rating' => 'rating',
+            'previous_rating_description' => 'rating',
+            'rating_changed_on' => 'date',
+            'days_beyond_terms' => 'days',
+            'industry_days_beyond_terms' => 'days',
+            'payment_trend' => 'trend',
+            'year_end' => 'date',
+            'revenue' => 'amount',
+            'operating_profit' => 'amount',
+            'profit_after_tax' => 'amount',
+            'total_assets' => 'amount',
+            'total_liabilities' => 'amount',
+            'shareholders_equity' => 'amount',
+            'working_capital' => 'amount',
+            'missing_sections' => 'section',
         ];
+
+        return ['risk' => [PiiClass::PUBLIC]]
+            + array_map(static fn (string $type) => [PiiClass::TOKENISE, $type], $tokenTypes);
     }
 
     public function getInstructions(): string
     {
         return 'Answer in the language the user wrote their questions in. A message that is only a picked option, '
-            . 'such as a company name with its status and connect_id, does not change that language: keep the '
-            . 'language of the user\'s earlier messages. Write everything in that language: the row and column '
-            . 'labels, and the values too, such as the status, the risk in the badge, the payment behaviour and '
-            . 'Creditsafe\'s rating description, which you translate. Lay the report out like this. When '
-            . 'is_active is false, or the status is bankrupt, dissolved or in liquidation, open with a callout '
-            . 'widget, tone danger, that warns about it. Then a record widget titled with the company\'s name '
-            . 'token as it came back, its badge the risk as "🟢 <low risk>" with tone ok, "🟠 <medium risk>" with '
-            . 'tone warn, "🔴 <high risk>" with tone danger or "<not rated>", the part in angle brackets written '
-            . 'in the language of your answer, and rows for the status, the rating letter with score and '
-            . 'description, the recommended credit limit with its currency, the payment behaviour when present '
-            . '(days beyond terms, with the industry figure when present) and the report date. Then the key '
-            . 'figures as a table widget with exactly three columns, the figure, the latest year end and the year '
-            . 'before (the dates as column labels), and one row per figure, at most five: revenue, operating '
-            . 'profit, profit after tax, shareholders\' equity and working capital, leaving out the ones '
-            . 'Creditsafe did not return. End with one short sentence that presents the credit advice as '
-            . 'Creditsafe\'s recommendation, not as a decision of your own. For a question about a credit limit, '
-            . 'compare the requested amount with Creditsafe\'s recommended limit and, when available, the '
-            . 'customer\'s order history from the order tools. When missing_sections is not empty, say which '
-            . 'parts were not available.';
+            . 'such as a company with its status and connect_id, does not change that language: keep the language '
+            . 'of the user\'s earlier messages. Every value in this report reaches you as a token '
+            . '(mago://type_N), except risk; the panel shows the administrator the real value. Put each token in '
+            . 'your answer exactly as it came back, and never guess, round, translate or calculate with what it '
+            . 'stands for. Write your own words and the labels in the user\'s language. Lay the report out like '
+            . 'this. When risk is inactive, open with a callout widget, tone danger, that warns that Creditsafe '
+            . 'reports the company as no longer active, with its status token. Then a record widget titled with '
+            . 'the company\'s name token, its badge the risk as "🟢 <low risk>" with tone ok, "🟠 <medium risk>" '
+            . 'with tone warn, "🔴 <high risk>" with tone danger, "🔴 <not active>" with tone danger or "<not '
+            . 'rated>" without a tone, the part in angle brackets written in the language of your answer, and '
+            . 'rows for the status, the rating with the score and the rating description, the recommended credit '
+            . 'limit, the payment behaviour when present (days beyond terms, with the industry figure when '
+            . 'present) and the report date. Then the key figures as a table widget with exactly three columns, '
+            . 'the figure, the latest year end and the year before (their tokens as column labels), and one row '
+            . 'per figure, at most five: revenue, operating profit, profit after tax, shareholders\' equity and '
+            . 'working capital, leaving out the ones that are empty. End with one short sentence that presents '
+            . 'the credit limit as Creditsafe\'s recommendation, not as a decision of your own. For a question '
+            . 'about a credit limit, you cannot compare amounts you only see as tokens: show Creditsafe\'s '
+            . 'recommended limit next to the requested amount and, when available, the customer\'s order history '
+            . 'from the order tools, and leave the judgement to the user. When missing_sections is not empty, say '
+            . 'which parts were not available.';
     }
 
     /**
@@ -186,11 +191,19 @@ class CreditReport implements ToolInterface
             return ['error' => 'Creditsafe returned no report for this company'];
         }
 
+        $company = $this->company($report);
+        $creditRating = $this->creditRating($report);
+        // The model sees the risk band only, so an inactive company has to show there to be warned about
+        if (!$company['is_active']) {
+            $creditRating['risk'] = 'inactive';
+        }
+        unset($company['is_active']);
+
         return [
             'connect_id' => $connectId,
-            'report_date' => Values::date($response['dateOfOrder'] ?? ''),
-            'company' => $this->company($report),
-            'credit_rating' => $this->creditRating($report),
+            'report_date' => $this->date(Values::date($response['dateOfOrder'] ?? '')),
+            'company' => $company,
+            'credit_rating' => $creditRating,
             'payment_behaviour' => $this->paymentBehaviour($report['paymentData'] ?? null),
             'financials' => $this->financials($report['financialStatements'] ?? null),
             'missing_sections' => array_values(array_filter(
@@ -226,7 +239,7 @@ class CreditReport implements ToolInterface
             'status_description' => Values::text($status['description'] ?? ''),
             'is_active' => is_bool($isActive) ? $isActive : strcasecmp(Values::text($statusValue), 'active') === 0,
             'legal_form' => Values::text($basic['legalForm']['description'] ?? ''),
-            'registration_date' => Values::date($basic['companyRegistrationDate'] ?? ''),
+            'registration_date' => $this->date(Values::date($basic['companyRegistrationDate'] ?? '')),
             'main_activity' => Values::text($summary['mainActivity']['description'] ?? ''),
         ];
     }
@@ -250,11 +263,13 @@ class CreditReport implements ToolInterface
             'score_min' => Values::text($current['providerValue']['minValue'] ?? ''),
             'score_max' => Values::text($current['providerValue']['maxValue'] ?? ''),
             'score_description' => Values::text($current['providerDescription'] ?? ''),
-            'credit_limit' => Values::number($current['creditLimit']['value'] ?? null),
-            'currency' => Values::text($current['creditLimit']['currency'] ?? ''),
+            'credit_limit' => $this->amount(
+                Values::number($current['creditLimit']['value'] ?? null),
+                Values::text($current['creditLimit']['currency'] ?? '')
+            ),
             'previous_rating' => strtoupper(Values::text($previous['commonValue'] ?? '')),
             'previous_rating_description' => Values::text($previous['commonDescription'] ?? ''),
-            'rating_changed_on' => Values::date($score['latestRatingChangeDate'] ?? ''),
+            'rating_changed_on' => $this->date(Values::date($score['latestRatingChangeDate'] ?? '')),
         ];
     }
 
@@ -299,16 +314,61 @@ class CreditReport implements ToolInterface
             )
         );
 
-        return array_map(static fn (array $statement) => [
-            'year_end' => Values::date($statement['yearEndDate'] ?? ''),
-            'currency' => Values::text($statement['currency'] ?? ''),
-            'revenue' => Values::number($statement['profitAndLoss']['revenue'] ?? null),
-            'operating_profit' => Values::number($statement['profitAndLoss']['operatingProfit'] ?? null),
-            'profit_after_tax' => Values::number($statement['profitAndLoss']['profitAfterTax'] ?? null),
-            'total_assets' => Values::number($statement['balanceSheet']['totalAssets'] ?? null),
-            'total_liabilities' => Values::number($statement['balanceSheet']['totalLiabilities'] ?? null),
-            'shareholders_equity' => Values::number($statement['balanceSheet']['totalShareholdersEquity'] ?? null),
-            'working_capital' => Values::number($statement['otherFinancials']['workingCapital'] ?? null),
-        ], array_slice($statements, 0, self::FINANCIAL_YEARS));
+        return array_map(function (array $statement): array {
+            $currency = Values::text($statement['currency'] ?? '');
+            $amount = fn (mixed $value) => $this->amount(Values::number($value), $currency);
+
+            return [
+                'year_end' => $this->date(Values::date($statement['yearEndDate'] ?? '')),
+                'revenue' => $amount($statement['profitAndLoss']['revenue'] ?? null),
+                'operating_profit' => $amount($statement['profitAndLoss']['operatingProfit'] ?? null),
+                'profit_after_tax' => $amount($statement['profitAndLoss']['profitAfterTax'] ?? null),
+                'total_assets' => $amount($statement['balanceSheet']['totalAssets'] ?? null),
+                'total_liabilities' => $amount($statement['balanceSheet']['totalLiabilities'] ?? null),
+                'shareholders_equity' => $amount($statement['balanceSheet']['totalShareholdersEquity'] ?? null),
+                'working_capital' => $amount($statement['otherFinancials']['workingCapital'] ?? null),
+            ];
+        }, array_slice($statements, 0, self::FINANCIAL_YEARS));
+    }
+
+    /**
+     * An amount as the administrator reads it, e.g. "€ 25.000" for nl_NL: the model only sees a token,
+     * so it can no longer format the number itself.
+     */
+    private function amount(int|float|null $value, string $currency): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        $locale = $this->localeResolver->getLocale();
+        if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
+            return (string)(new \NumberFormatter($locale, \NumberFormatter::DECIMAL))->format($value);
+        }
+
+        $formatter = new \NumberFormatter($locale, \NumberFormatter::CURRENCY);
+        $formatter->setAttribute(\NumberFormatter::FRACTION_DIGITS, 0);
+
+        return (string)$formatter->formatCurrency($value, $currency);
+    }
+
+    /**
+     * An ISO date as the administrator reads it, e.g. "31 dec 2025" for nl_NL
+     */
+    private function date(string $isoDate): string
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $isoDate, new \DateTimeZone('UTC'));
+        if ($date === false) {
+            return $isoDate;
+        }
+
+        $formatter = new \IntlDateFormatter(
+            $this->localeResolver->getLocale(),
+            \IntlDateFormatter::MEDIUM,
+            \IntlDateFormatter::NONE,
+            'UTC'
+        );
+
+        return (string)$formatter->format($date) ?: $isoDate;
     }
 }
