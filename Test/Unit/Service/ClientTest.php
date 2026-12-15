@@ -125,6 +125,38 @@ class ClientTest extends TestCase
         $this->client()->get('/companies', ['name' => 'Acme']);
     }
 
+    public function testCheckAccountTellsWhetherTheAccountMayOrderReports(): void
+    {
+        $this->responses = [
+            [200, '{"token":"jwt"}'],
+            [200, '{"countryAccess":{"creditsafeConnectOnlineReports":[{"countryCode":"NL","paid":150}]}}'],
+            [200, '{"token":"jwt"}'],
+            [200, '{"countryAccess":{"creditsafeConnectMonitoring":[{"name":"Domestic Monitoring"}]}}'],
+        ];
+        $client = $this->client();
+
+        self::assertTrue($client->checkAccount('live', 'form-user', 'form-secret'));
+        self::assertFalse($client->checkAccount('live', 'form-user', 'form-secret'));
+
+        self::assertSame('https://connect.creditsafe.com/v1/authenticate', $this->calls[0][1]);
+        self::assertSame('https://connect.creditsafe.com/v1/access', $this->calls[1][1]);
+        self::assertSame([], $this->cache, 'a test with unsaved values leaves no token behind');
+    }
+
+    public function testCheckAccountReportsARejectedLoginWithoutLockingTheSavedAccount(): void
+    {
+        $this->responses = [[401, '{"message":"Invalid credentials"}']];
+
+        try {
+            $this->client()->checkAccount('sandbox', 'form-user', 'wrong');
+            self::fail('A rejected login must throw');
+        } catch (CreditsafeException $e) {
+            self::assertSame('Creditsafe rejected the username or password', $e->getMessage());
+        }
+
+        self::assertSame([], $this->cache, 'the saved account is not marked as rejected');
+    }
+
     private function client(): Client
     {
         $config = $this->createStub(Config::class);
@@ -132,6 +164,9 @@ class ClientTest extends TestCase
         $config->method('getUsername')->willReturn('user');
         $config->method('getPassword')->willReturn('secret');
         $config->method('getBaseUrl')->willReturn('https://connect.sandbox.creditsafe.com/v1');
+        $config->method('getBaseUrlFor')->willReturnCallback(fn (string $environment) => $environment === 'live'
+            ? 'https://connect.creditsafe.com/v1'
+            : 'https://connect.sandbox.creditsafe.com/v1');
 
         $curlFactory = $this->createStub(CurlFactory::class);
         $curlFactory->method('create')->willReturnCallback(fn () => $this->curl());

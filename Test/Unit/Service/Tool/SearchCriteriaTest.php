@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Test\Unit\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\Tool\SearchCriteria;
 use PHPUnit\Framework\TestCase;
@@ -32,6 +33,6 @@ class SearchCriteriaTest extends TestCase
                 ['required' => ['reg_number'], 'optional' => []],
                 ['required' => ['name'], 'optional' => ['postcode']],
             ],
-        ], (new SearchCriteria($client))->execute(['country' => 'nl']));
+        ], (new SearchCriteria($client, $this->createStub(Config::class)))->execute(['country' => 'nl']));
     }
 }

@@ -30,4 +30,16 @@ class ConfigTest extends TestCase
         $this->assertSame('plain-secret', $config->getPassword());
         $this->assertTrue($config->isConfigured());
     }
+
+    public function testEnabledFollowsTheFlag(): void
+    {
+        foreach ([true, false] as $flag) {
+            $scopeConfig = $this->createStub(ScopeConfigInterface::class);
+            $scopeConfig->method('isSetFlag')->willReturnMap([
+                ['mago/creditsafe/enabled', ScopeConfigInterface::SCOPE_TYPE_DEFAULT, null, $flag],
+            ]);
+
+            self::assertSame($flag, (new Config($scopeConfig))->isEnabled());
+        }
+    }
 }

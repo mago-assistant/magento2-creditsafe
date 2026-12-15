@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Test\Unit\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
 use MagoAssistant\Creditsafe\Service\Tool\CreditReport;
@@ -168,7 +169,7 @@ class CreditReportTest extends TestCase
             ->with('/companies/US-X-US%201234', ['language' => 'en'])
             ->willReturn(self::response());
 
-        (new CreditReport($client))->execute(['connect_id' => 'US-X-US 1234']);
+        (new CreditReport($client, $this->config()))->execute(['connect_id' => 'US-X-US 1234']);
     }
 
     public function testAnUnusableConnectIdIsRefusedWithoutARequest(): void
@@ -176,8 +177,10 @@ class CreditReportTest extends TestCase
         $client = $this->createMock(Client::class);
         $client->expects(self::never())->method('get');
 
-        self::assertArrayHasKey('error', (new CreditReport($client))->execute(['connect_id' => '../authenticate']));
-        self::assertArrayHasKey('error', (new CreditReport($client))->execute([]));
+        $tool = new CreditReport($client, $this->config());
+
+        self::assertArrayHasKey('error', $tool->execute(['connect_id' => '../authenticate']));
+        self::assertArrayHasKey('error', $tool->execute([]));
     }
 
     public function testAnApiFailureIsReturnedAsAnError(): void
@@ -188,7 +191,7 @@ class CreditReportTest extends TestCase
 
         self::assertSame(
             ['error' => 'Creditsafe has no such company or report'],
-            (new CreditReport($client))->execute(['connect_id' => 'NL-X-1'])
+            (new CreditReport($client, $this->config()))->execute(['connect_id' => 'NL-X-1'])
         );
     }
 
@@ -200,6 +203,11 @@ class CreditReportTest extends TestCase
         $client = $this->createStub(Client::class);
         $client->method('get')->willReturn($response);
 
-        return new CreditReport($client);
+        return new CreditReport($client, $this->config());
+    }
+
+    private function config(): Config
+    {
+        return $this->createStub(Config::class);
     }
 }
