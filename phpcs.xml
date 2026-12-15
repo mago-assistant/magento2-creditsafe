@@ -13,5 +13,7 @@
         <severity>9</severity>
         <exclude-pattern>*.xml</exclude-pattern>
         <exclude-pattern>*.md</exclude-pattern>
+        <!-- strict_types changes type coercion inside a template; Magento's own templates leave it out -->
+        <exclude-pattern>*.phtml</exclude-pattern>
     </rule>
 </ruleset>

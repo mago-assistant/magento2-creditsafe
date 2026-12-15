@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Test\Unit\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
 use MagoAssistant\Creditsafe\Service\Tool\SearchCompany;
@@ -73,7 +74,7 @@ class SearchCompanyTest extends TestCase
             ->with('/companies', ['countries' => 'NL', ...$expected, 'page' => 1, 'pageSize' => 10])
             ->willReturn(['totalSize' => 0, 'companies' => []]);
 
-        (new SearchCompany($client))->execute(['country' => 'nl', ...$params]);
+        (new SearchCompany($client, $this->config()))->execute(['country' => 'nl', ...$params]);
     }
 
     public function testItReturnsTheMatchesCompactly(): void
@@ -112,7 +113,7 @@ class SearchCompanyTest extends TestCase
     public function testOnlyTheCountryAndTheNumberOfMatchesReachTheModelUnmasked(): void
     {
         $public = array_keys(array_filter(
-            (new SearchCompany($this->createStub(Client::class)))->getFieldClassification(),
+            (new SearchCompany($this->createStub(Client::class), $this->config()))->getFieldClassification(),
             static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
         ));
 
@@ -126,14 +127,14 @@ class SearchCompanyTest extends TestCase
             ->with('/companies', self::callback(fn (array $query) => $query['pageSize'] === 25))
             ->willReturn([]);
 
-        (new SearchCompany($client))->execute(['country' => 'NL', 'name' => 'Acme', 'limit' => 500]);
+        (new SearchCompany($client, $this->config()))->execute(['country' => 'NL', 'name' => 'Acme', 'limit' => 500]);
     }
 
     public function testMissingArgumentsAreAnErrorWithoutARequest(): void
     {
         $client = $this->createMock(Client::class);
         $client->expects(self::never())->method('get');
-        $tool = new SearchCompany($client);
+        $tool = new SearchCompany($client, $this->config());
 
         self::assertArrayHasKey('error', $tool->execute(['name' => 'Acme']));
         self::assertArrayHasKey('error', $tool->execute(['country' => 'Netherlands', 'name' => 'Acme']));
@@ -147,7 +148,7 @@ class SearchCompanyTest extends TestCase
 
         self::assertSame(
             ['error' => 'Could not reach Creditsafe'],
-            (new SearchCompany($client))->execute(['country' => 'NL', 'name' => 'Acme'])
+            (new SearchCompany($client, $this->config()))->execute(['country' => 'NL', 'name' => 'Acme'])
         );
     }
 
@@ -159,6 +160,11 @@ class SearchCompanyTest extends TestCase
         $client = $this->createStub(Client::class);
         $client->method('get')->willReturn($response);
 
-        return new SearchCompany($client);
+        return new SearchCompany($client, $this->config());
+    }
+
+    private function config(): Config
+    {
+        return $this->createStub(Config::class);
     }
 }

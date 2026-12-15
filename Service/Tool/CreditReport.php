@@ -6,9 +6,10 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
-use MagoAssistant\Mago\Api\Tool\ToolInterface;
+use MagoAssistant\Mago\Api\Tool\AvailabilityAwareToolInterface;
 use MagoAssistant\Mago\Service\Privacy\PiiClass;
 use Magento\Framework\Locale\ResolverInterface;
 
@@ -17,7 +18,7 @@ use Magento\Framework\Locale\ResolverInterface;
  * recommended limit, status, payment behaviour and the latest key figures. The full report runs to
  * hundreds of fields, directors and shareholders among them, which stay out.
  */
-class CreditReport implements ToolInterface
+class CreditReport implements AvailabilityAwareToolInterface
 {
     /** The statements returned, newest first: enough to show a trend without the full history */
     private const FINANCIAL_YEARS = 2;
@@ -33,8 +34,17 @@ class CreditReport implements ToolInterface
 
     public function __construct(
         private readonly Client $client,
+        private readonly Config $config,
         private readonly ResolverInterface $localeResolver
     ) {
+    }
+
+    /**
+     * Switched off under Stores > Configuration > Mago Assistant > Creditsafe: the tool disappears
+     */
+    public function isAvailable(): bool
+    {
+        return $this->config->isEnabled();
     }
 
     public function getName(): string

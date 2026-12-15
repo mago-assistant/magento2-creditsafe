@@ -6,24 +6,34 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
-use MagoAssistant\Mago\Api\Tool\ToolInterface;
+use MagoAssistant\Mago\Api\Tool\AvailabilityAwareToolInterface;
 use MagoAssistant\Mago\Service\Privacy\PiiClass;
 
 /**
  * Which search fields Creditsafe accepts for a country. Each country allows a few fixed combinations,
  * and a search mixing two of them is refused, so the model can look them up after such a refusal.
  */
-class SearchCriteria implements ToolInterface
+class SearchCriteria implements AvailabilityAwareToolInterface
 {
     /** The search fields creditsafe_search_company offers, by Creditsafe's own name */
     private const TOOL_FIELDS = ['regNo' => 'reg_number', 'vatNo' => 'vat_number', 'name' => 'name',
         'postCode' => 'postcode'];
 
     public function __construct(
-        private readonly Client $client
+        private readonly Client $client,
+        private readonly Config $config
     ) {
+    }
+
+    /**
+     * Switched off under Stores > Configuration > Mago Assistant > Creditsafe: the tool disappears
+     */
+    public function isAvailable(): bool
+    {
+        return $this->config->isEnabled();
     }
 
     public function getName(): string

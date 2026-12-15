@@ -1,0 +1,19 @@
+<?php
+/**
+ * Copyright © Mago Assistant
+ */
+
+use Magento\Framework\Escaper;
+use MagoAssistant\Creditsafe\Block\Adminhtml\System\Config\TestConnection;
+
+/** @var TestConnection $block */
+/** @var Escaper $escaper */
+
+$init = ['MagoAssistant_Creditsafe/js/test-connection' => ['url' => $block->getTestUrl()]];
+?>
+<div data-mage-init="<?= $escaper->escapeHtmlAttr(json_encode($init, JSON_UNESCAPED_SLASHES)) ?>">
+    <button type="button" class="action-default">
+        <span><?= $escaper->escapeHtml(__('Test connection')) ?></span>
+    </button>
+    <p class="note" role="status" aria-live="polite"></p>
+</div>
