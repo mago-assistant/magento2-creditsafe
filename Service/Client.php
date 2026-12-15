@@ -57,7 +57,7 @@ class Client
         if (!$this->config->isConfigured()) {
             throw new CreditsafeException(
                 'Creditsafe is not configured: an administrator has to enter the username and password under '
-                . 'Stores > Configuration > Admin Assistant > Creditsafe'
+                . 'Stores > Configuration > Mago Assistant > Creditsafe'
             );
         }
 
@@ -191,7 +191,7 @@ class Client
     {
         return new CreditsafeException(
             'Creditsafe rejected the username or password. An administrator has to check them under '
-            . 'Stores > Configuration > Admin Assistant > Creditsafe'
+            . 'Stores > Configuration > Mago Assistant > Creditsafe'
         );
     }
 

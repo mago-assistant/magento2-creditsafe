@@ -52,7 +52,7 @@ assistant.
 
 ## Configure
 
-Stores › Configuration › Admin Assistant › **Creditsafe**:
+Stores › Configuration › Mago Assistant › **Creditsafe**:
 
 | Field | |
 | --- | --- |
@@ -70,7 +70,7 @@ Creditsafe locks the account out after five invalid attempts within two minutes.
 ## Permissions
 
 Each tool has its own ACL resource, under System › Permissions › User Roles › Role Resources ›
-Admin Assistant › **Creditsafe**:
+Mago Assistant › **Creditsafe**:
 
 | Resource | Allows |
 | --- | --- |
