@@ -63,8 +63,11 @@ class Config
      */
     public function getBaseUrl(): string
     {
-        $environment = (string)$this->scopeConfig->getValue(self::XML_PATH_ENVIRONMENT);
+        return $this->getBaseUrlFor((string)$this->scopeConfig->getValue(self::XML_PATH_ENVIRONMENT));
+    }
 
+    public function getBaseUrlFor(string $environment): string
+    {
         return self::BASE_URLS[$environment] ?? self::BASE_URLS[self::ENVIRONMENT_SANDBOX];
     }
 }

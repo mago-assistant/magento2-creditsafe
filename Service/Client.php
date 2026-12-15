@@ -94,17 +94,66 @@ class Client
             throw $this->rejectedLogin();
         }
 
-        [$status, $body] = $this->request(function (Curl $curl) {
+        $token = $this->login(
+            $this->config->getBaseUrl(),
+            $this->config->getUsername(),
+            $this->config->getPassword()
+        );
+        if ($token === null) {
+            $this->cache->save('1', $this->cacheKey('auth_failed'), [], self::AUTH_FAILURE_CACHE_LIFETIME);
+            throw $this->rejectedLogin();
+        }
+
+        $this->cache->save(
+            $this->encryptor->encrypt($token),
+            $this->cacheKey('token'),
+            [],
+            self::TOKEN_CACHE_LIFETIME
+        );
+
+        return $token;
+    }
+
+    /**
+     * Logs in with an account that may not be saved yet, for the Test connection button, and tells
+     * whether that account may order credit reports. Nothing is cached: the next chat logs in with
+     * the saved settings as usual.
+     *
+     * @throws CreditsafeException
+     */
+    public function checkAccount(string $environment, string $username, string $password): bool
+    {
+        $baseUrl = $this->config->getBaseUrlFor($environment);
+        $token = $this->login($baseUrl, $username, $password);
+        if ($token === null) {
+            throw new CreditsafeException('Creditsafe rejected the username or password');
+        }
+
+        [$status, $body] = $this->send($baseUrl . '/access', $token);
+        if ($status !== 200) {
+            throw $this->failure($status, $body);
+        }
+
+        // An account can have monitoring only: then searching works, but every report is refused
+        return !empty($this->decode($body)['countryAccess']['creditsafeConnectOnlineReports']);
+    }
+
+    /**
+     * @return string|null The token, or null when Creditsafe rejected the username or password
+     * @throws CreditsafeException
+     */
+    private function login(string $baseUrl, string $username, string $password): ?string
+    {
+        [$status, $body] = $this->request(function (Curl $curl) use ($baseUrl, $username, $password) {
             $curl->addHeader('Content-Type', 'application/json');
-            $curl->post($this->config->getBaseUrl() . '/authenticate', (string)$this->json->serialize([
-                'username' => $this->config->getUsername(),
-                'password' => $this->config->getPassword(),
+            $curl->post($baseUrl . '/authenticate', (string)$this->json->serialize([
+                'username' => $username,
+                'password' => $password,
             ]));
         });
 
         if ($status === 400 || $status === 401) {
-            $this->cache->save('1', $this->cacheKey('auth_failed'), [], self::AUTH_FAILURE_CACHE_LIFETIME);
-            throw $this->rejectedLogin();
+            return null;
         }
 
         if ($status !== 200) {
@@ -115,13 +164,6 @@ class Client
         if (!is_string($token) || $token === '') {
             throw new CreditsafeException('Creditsafe returned something unreadable when logging in');
         }
-
-        $this->cache->save(
-            $this->encryptor->encrypt($token),
-            $this->cacheKey('token'),
-            [],
-            self::TOKEN_CACHE_LIFETIME
-        );
 
         return $token;
     }

@@ -62,6 +62,10 @@ Stores › Configuration › Mago Assistant › **Creditsafe**:
 | Username | The username of your Creditsafe Connect API account. |
 | Password | Stored encrypted. |
 
+**Test connection** logs in with the values in the form, also before you save them, and tells
+whether the account may order credit reports. An account with monitoring only can search companies,
+but Creditsafe refuses every report.
+
 Only admins whose role has *Stores › Settings › Configuration › Creditsafe Configuration*
 (`MagoAssistant_Creditsafe::config`) see this section.
 
