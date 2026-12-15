@@ -12,6 +12,7 @@ use MagoAssistant\Creditsafe\Service\Tool\CreditReport;
 use MagoAssistant\Creditsafe\Service\Tool\SearchCompany;
 use MagoAssistant\Creditsafe\Service\Tool\SearchCriteria;
 use MagoAssistant\Mago\Api\Tool\AvailabilityAwareToolInterface;
+use Magento\Framework\Locale\ResolverInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -27,7 +28,14 @@ class AvailabilityTest extends TestCase
             $config = $this->createStub(Config::class);
             $config->method('isEnabled')->willReturn($enabled);
 
-            self::assertSame($enabled, (new $tool($this->createStub(Client::class), $config))->isAvailable());
+            // The report also takes the locale; the other tools ignore the extra argument
+            $instance = new $tool(
+                $this->createStub(Client::class),
+                $config,
+                $this->createStub(ResolverInterface::class)
+            );
+
+            self::assertSame($enabled, $instance->isAvailable());
         }
     }
 

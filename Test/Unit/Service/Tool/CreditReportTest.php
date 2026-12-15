@@ -11,8 +11,10 @@ use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
 use MagoAssistant\Creditsafe\Service\Tool\CreditReport;
 use MagoAssistant\Mago\Service\Privacy\ConversationVault;
+use MagoAssistant\Mago\Service\Privacy\PiiClass;
 use MagoAssistant\Mago\Service\Privacy\PiiHeuristic;
 use MagoAssistant\Mago\Service\Privacy\PrivacyFilter;
+use Magento\Framework\Locale\ResolverInterface;
 use PHPUnit\Framework\TestCase;
 
 class CreditReportTest extends TestCase
@@ -92,10 +94,10 @@ class CreditReportTest extends TestCase
     {
         $result = $this->tool(self::response())->execute(['connect_id' => 'NL-X-123456780000']);
 
-        self::assertSame('2026-11-27', $result['report_date']);
+        self::assertSame('Nov 27, 2026', $result['report_date']);
         self::assertSame('Acme B.V.', $result['company']['name']);
-        self::assertTrue($result['company']['is_active']);
-        self::assertSame('2004-03-01', $result['company']['registration_date']);
+        self::assertArrayNotHasKey('is_active', $result['company']);
+        self::assertSame('Mar 1, 2004', $result['company']['registration_date']);
         self::assertSame([
             'rating' => 'B',
             'rating_description' => 'Low Risk',
@@ -104,18 +106,17 @@ class CreditReportTest extends TestCase
             'score_min' => '1',
             'score_max' => '100',
             'score_description' => 'Low risk',
-            'credit_limit' => 25000,
-            'currency' => 'EUR',
+            'credit_limit' => '€25,000',
             'previous_rating' => 'C',
             'previous_rating_description' => 'Moderate Risk',
-            'rating_changed_on' => '2026-06-01',
+            'rating_changed_on' => 'Jun 1, 2026',
         ], $result['credit_rating']);
         self::assertSame(
             ['days_beyond_terms' => 4, 'industry_days_beyond_terms' => 9, 'payment_trend' => 'Stable'],
             $result['payment_behaviour']
         );
-        self::assertSame(['2025-12-31', '2024-12-31'], array_column($result['financials'], 'year_end'));
-        self::assertSame(1200000.5, $result['financials'][0]['revenue']);
+        self::assertSame(['Dec 31, 2025', 'Dec 31, 2024'], array_column($result['financials'], 'year_end'));
+        self::assertSame('€1,200,000', $result['financials'][0]['revenue']);
         self::assertSame(['groupStructure'], $result['missing_sections']);
     }
 
@@ -140,15 +141,25 @@ class CreditReportTest extends TestCase
         ));
     }
 
+    public function testOnlyTheRiskBandReachesTheModelUnmasked(): void
+    {
+        $public = array_keys(array_filter(
+            $this->tool(self::response())->getFieldClassification(),
+            static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
+        ));
+
+        self::assertSame(['risk'], $public);
+    }
+
     public function testAnInactiveCompanyIsMarkedSo(): void
     {
         $response = self::response();
         $response['report']['companySummary']['companyStatus'] = ['status' => ['description' => 'Bankrupt']];
 
-        $company = $this->tool($response)->execute(['connect_id' => 'NL-X-1'])['company'];
+        $result = $this->tool($response)->execute(['connect_id' => 'NL-X-1']);
 
-        self::assertSame('Bankrupt', $company['status']);
-        self::assertFalse($company['is_active']);
+        self::assertSame('Bankrupt', $result['company']['status']);
+        self::assertSame('inactive', $result['credit_rating']['risk']);
     }
 
     public function testADaysBeyondTermsNumberIsReadToo(): void
@@ -169,7 +180,7 @@ class CreditReportTest extends TestCase
             ->with('/companies/US-X-US%201234', ['language' => 'en'])
             ->willReturn(self::response());
 
-        (new CreditReport($client, $this->config()))->execute(['connect_id' => 'US-X-US 1234']);
+        (new CreditReport($client, $this->config(), $this->locale()))->execute(['connect_id' => 'US-X-US 1234']);
     }
 
     public function testAnUnusableConnectIdIsRefusedWithoutARequest(): void
@@ -177,7 +188,7 @@ class CreditReportTest extends TestCase
         $client = $this->createMock(Client::class);
         $client->expects(self::never())->method('get');
 
-        $tool = new CreditReport($client, $this->config());
+        $tool = new CreditReport($client, $this->config(), $this->locale());
 
         self::assertArrayHasKey('error', $tool->execute(['connect_id' => '../authenticate']));
         self::assertArrayHasKey('error', $tool->execute([]));
@@ -191,8 +202,16 @@ class CreditReportTest extends TestCase
 
         self::assertSame(
             ['error' => 'Creditsafe has no such company or report'],
-            (new CreditReport($client, $this->config()))->execute(['connect_id' => 'NL-X-1'])
+            (new CreditReport($client, $this->config(), $this->locale()))->execute(['connect_id' => 'NL-X-1'])
         );
+    }
+
+    private function locale(): ResolverInterface
+    {
+        $locale = $this->createStub(ResolverInterface::class);
+        $locale->method('getLocale')->willReturn('en_US');
+
+        return $locale;
     }
 
     /**
@@ -203,7 +222,7 @@ class CreditReportTest extends TestCase
         $client = $this->createStub(Client::class);
         $client->method('get')->willReturn($response);
 
-        return new CreditReport($client, $this->config());
+        return new CreditReport($client, $this->config(), $this->locale());
     }
 
     private function config(): Config
