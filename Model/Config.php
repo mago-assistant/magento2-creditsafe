@@ -17,6 +17,7 @@ class Config
     public const ENVIRONMENT_SANDBOX = 'sandbox';
     public const ENVIRONMENT_LIVE = 'live';
 
+    private const XML_PATH_ENABLED = 'mago/creditsafe/enabled';
     private const XML_PATH_ENVIRONMENT = 'mago/creditsafe/environment';
     private const XML_PATH_USERNAME = 'mago/creditsafe/username';
     private const XML_PATH_PASSWORD = 'mago/creditsafe/password';
@@ -29,6 +30,14 @@ class Config
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig
     ) {
+    }
+
+    /**
+     * Off by default: ordering a report can use up credits, so the tools only appear once switched on.
+     */
+    public function isEnabled(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::XML_PATH_ENABLED);
     }
 
     public function isConfigured(): bool

@@ -2,22 +2,38 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
-        <section id="mago">
-            <!-- Default scope only: the assistant runs in the admin, where no website picks the credentials -->
-            <group id="creditsafe" translate="label comment" type="text" sortOrder="910" showInDefault="1">
-                <label>Creditsafe</label>
+        <!-- Default scope only: the assistant runs in the admin, where no website picks the credentials.
+             The fields keep their mago/creditsafe/* paths, so values saved before this section existed stay. -->
+        <section id="mago_creditsafe" translate="label" type="text" sortOrder="900" showInDefault="1">
+            <label>Creditsafe</label>
+            <tab>mago_assistant</tab>
+            <resource>MagoAssistant_Creditsafe::config</resource>
+            <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1">
+                <label>General</label>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>Enabled</label>
+                    <comment>When disabled, the assistant has no Creditsafe tools.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <config_path>mago/creditsafe/enabled</config_path>
+                </field>
+            </group>
+            <group id="account" translate="label comment" type="text" sortOrder="20" showInDefault="1">
+                <label>Account</label>
                 <comment>Your Creditsafe Connect API account. Each credit report can use up its credits.</comment>
                 <field id="environment" translate="label comment" type="select" sortOrder="10" showInDefault="1">
                     <label>Environment</label>
                     <comment>New Creditsafe accounts start on the sandbox.</comment>
                     <source_model>MagoAssistant\Creditsafe\Model\Config\Source\Environment</source_model>
+                    <config_path>mago/creditsafe/environment</config_path>
                 </field>
                 <field id="username" translate="label" type="text" sortOrder="20" showInDefault="1">
                     <label>Username</label>
+                    <config_path>mago/creditsafe/username</config_path>
                 </field>
                 <field id="password" translate="label" type="obscure" sortOrder="30" showInDefault="1">
                     <label>Password</label>
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <config_path>mago/creditsafe/password</config_path>
                 </field>
             </group>
         </section>

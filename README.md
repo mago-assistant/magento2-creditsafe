@@ -47,7 +47,8 @@ bin/magento setup:upgrade
 bin/magento cache:flush
 ```
 
-Mago core needs no change. Disable or remove the module and the Creditsafe tools disappear from the
+Mago core needs no change. The add-on starts switched off: set **Enabled** to *Yes* under Configure.
+Switch it off again, or disable or remove the module, and the Creditsafe tools disappear from the
 assistant.
 
 ## Configure
@@ -56,9 +57,13 @@ Stores › Configuration › Mago Assistant › **Creditsafe**:
 
 | Field | |
 | --- | --- |
+| Enabled | *No* by default. While off, the assistant has no Creditsafe tools. |
 | Environment | *Sandbox* or *Live*. New Creditsafe accounts start on the sandbox. |
 | Username | The username of your Creditsafe Connect API account. |
 | Password | Stored encrypted. |
+
+Only admins whose role has *Stores › Settings › Configuration › Creditsafe Configuration*
+(`MagoAssistant_Creditsafe::config`) see this section.
 
 The settings apply to the whole installation: the assistant runs in the admin, where no website
 decides which account to use.

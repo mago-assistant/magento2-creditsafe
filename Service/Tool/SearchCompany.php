@@ -6,22 +6,32 @@ declare(strict_types=1);
 
 namespace MagoAssistant\Creditsafe\Service\Tool;
 
+use MagoAssistant\Creditsafe\Model\Config;
 use MagoAssistant\Creditsafe\Service\Client;
 use MagoAssistant\Creditsafe\Service\CreditsafeException;
-use MagoAssistant\Mago\Api\Tool\ToolInterface;
+use MagoAssistant\Mago\Api\Tool\AvailabilityAwareToolInterface;
 use MagoAssistant\Mago\Service\Privacy\PiiClass;
 
 /**
  * Finds companies in Creditsafe, so the right one can be confirmed before a report is ordered.
  */
-class SearchCompany implements ToolInterface
+class SearchCompany implements AvailabilityAwareToolInterface
 {
     private const DEFAULT_LIMIT = 10;
     private const MAX_LIMIT = 25;
 
     public function __construct(
-        private readonly Client $client
+        private readonly Client $client,
+        private readonly Config $config
     ) {
+    }
+
+    /**
+     * Switched off under Stores > Configuration > Mago Assistant > Creditsafe: the tool disappears
+     */
+    public function isAvailable(): bool
+    {
+        return $this->config->isEnabled();
     }
 
     public function getName(): string
