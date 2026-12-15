@@ -11,8 +11,7 @@ Ask the assistant, in the admin chat panel:
 
 - *Look up Creditsafe information for KvK 12345678.*
 - *What is the credit score of the company behind the latest B2B account request?*
-- *Which credit limit does Creditsafe recommend for customer X, and how does that compare to their
-  average order value?*
+- *Which credit limit does Creditsafe recommend for customer X, next to their order history?*
 - *Is this company still active, or has it been declared bankrupt?*
 - *Show the latest financials and payment behaviour of company Y.*
 
@@ -27,6 +26,10 @@ registration number and address). Only then does it order the credit report, and
 
 A credit advice is always presented as Creditsafe's recommendation, not as a decision by the
 assistant.
+
+![The assistant finds bol.com B.V. in Creditsafe, asks for confirmation and shows the credit report as a card with a medium-risk badge, rating, credit limit, payment behaviour and the key figures of two years](docs/credit-report-example.png)
+
+*A credit report in the chat panel, ordered from the Creditsafe sandbox.*
 
 For a question about an existing customer, the assistant reads the company name, VAT number and
 order history with Mago's own customer and order tools, which carry their own Magento permissions.
@@ -103,10 +106,16 @@ shareholders are left out completely.
 
 ### Privacy
 
-A company name, address and VAT number are public record for a limited company, but for a sole
-trader they are a person's name, home address and personal tax number. They are therefore masked:
-the model receives `mago://name_1`, and the panel shows you the real value. Registration numbers,
-ratings and financial figures are sent as they are.
+Creditsafe's data does not reach the AI provider. Every value a search or report returns, from the
+company name and address to the rating, credit limit and financial figures, is masked: the model
+receives a token such as `mago://amount_1`, and the panel shows you the real value. Only three
+things are sent as they are: the risk band (low, medium, high, not rated or inactive), so the badge
+gets its colour and an inactive company its warning; the number of matches of a search; and the
+country you searched in. What you type in the chat itself does reach the AI provider.
+
+Because the model only sees tokens, it cannot compare a requested credit limit with Creditsafe's
+recommendation or translate Creditsafe's own texts, such as the status and rating description.
+Amounts and dates are formatted in the language of your admin account.
 
 ### Errors
 
