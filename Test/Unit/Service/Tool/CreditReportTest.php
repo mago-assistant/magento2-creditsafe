@@ -148,7 +148,31 @@ class CreditReportTest extends TestCase
             static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
         ));
 
-        self::assertSame(['risk'], $public);
+        self::assertSame(['risk', 'type', 'lang'], $public);
+    }
+
+    public function testTheWidgetIsReadyToCopy(): void
+    {
+        $widget = $this->tool(self::response())->execute(['connect_id' => 'NL-X-123456780000'])['widget'];
+
+        self::assertSame('creditsafeReport', $widget['type']);
+        self::assertSame('low', $widget['risk']);
+        self::assertSame('Acme B.V.', $widget['name']);
+        self::assertSame('€25,000', $widget['credit_limit']);
+        self::assertSame(4, $widget['days_beyond_terms']);
+        self::assertSame(['Dec 31, 2025', 'Dec 31, 2024'], array_column($widget['years'], 'year_end'));
+        self::assertSame('€1,200,000', $widget['years'][0]['revenue']);
+    }
+
+    public function testTheWidgetLeavesOutWhatCreditsafeDoesNotHave(): void
+    {
+        $response = self::response();
+        unset($response['report']['paymentData'], $response['report']['financialStatements']);
+
+        $widget = $this->tool($response)->execute(['connect_id' => 'NL-X-1'])['widget'];
+
+        self::assertArrayNotHasKey('days_beyond_terms', $widget);
+        self::assertSame([], $widget['years']);
     }
 
     public function testAnInactiveCompanyIsMarkedSo(): void
@@ -160,6 +184,7 @@ class CreditReportTest extends TestCase
 
         self::assertSame('Bankrupt', $result['company']['status']);
         self::assertSame('inactive', $result['credit_rating']['risk']);
+        self::assertSame('inactive', $result['widget']['risk']);
     }
 
     public function testADaysBeyondTermsNumberIsReadToo(): void
@@ -192,6 +217,17 @@ class CreditReportTest extends TestCase
 
         self::assertArrayHasKey('error', $tool->execute(['connect_id' => '../authenticate']));
         self::assertArrayHasKey('error', $tool->execute([]));
+    }
+
+    public function testATokenWithoutItsStartIsExplainedWithoutARequest(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->expects(self::never())->method('get');
+
+        $tool = new CreditReport($client, $this->config(), $this->locale());
+        $error = $tool->execute(['connect_id' => 'connectid_1'])['error'];
+
+        self::assertStringContainsString('mago:// directly in front of connectid_1', $error);
     }
 
     public function testAnApiFailureIsReturnedAsAnError(): void

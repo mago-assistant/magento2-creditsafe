@@ -32,6 +32,16 @@ class CreditReport implements AvailabilityAwareToolInterface
         'E' => 'not rated',
     ];
 
+    /** The financial fields the widget shows per year */
+    private const WIDGET_FIGURES = [
+        'year_end',
+        'revenue',
+        'operating_profit',
+        'profit_after_tax',
+        'shareholders_equity',
+        'working_capital',
+    ];
+
     public function __construct(
         private readonly Client $client,
         private readonly Config $config,
@@ -70,7 +80,8 @@ class CreditReport implements AvailabilityAwareToolInterface
             'properties' => [
                 'connect_id' => [
                     'type' => 'string',
-                    'description' => 'The connect_id of the company, from creditsafe_search_company',
+                    'description' => 'The connect_id of the company, from creditsafe_search_company, copied in full '
+                        . 'including mago:// when it starts with that',
                 ],
             ],
             'required' => ['connect_id'],
@@ -148,34 +159,28 @@ class CreditReport implements AvailabilityAwareToolInterface
             'missing_sections' => 'section',
         ];
 
-        return ['risk' => [PiiClass::PUBLIC]]
+        // "type" and "lang" are the module's own, they only tell the panel how to draw the widget
+        return ['risk' => [PiiClass::PUBLIC], 'type' => [PiiClass::PUBLIC], 'lang' => [PiiClass::PUBLIC]]
             + array_map(static fn (string $type) => [PiiClass::TOKENISE, $type], $tokenTypes);
     }
 
     public function getInstructions(): string
     {
-        return 'Answer in the language the user wrote their questions in. A message that is only a picked option, '
-            . 'such as a company with its status and connect_id, does not change that language: keep the language '
-            . 'of the user\'s earlier messages. Every value in this report reaches you as a token '
-            . '(mago://type_N), except risk; the panel shows the administrator the real value. Put each token in '
-            . 'your answer exactly as it came back, and never guess, round, translate or calculate with what it '
-            . 'stands for. Write your own words and the labels in the user\'s language. Lay the report out like '
-            . 'this. When risk is inactive, open with a callout widget, tone danger, that warns that Creditsafe '
-            . 'reports the company as no longer active, with its status token. Then a record widget titled with '
-            . 'the company\'s name token, its badge the risk as "🟢 <low risk>" with tone ok, "🟠 <medium risk>" '
-            . 'with tone warn, "🔴 <high risk>" with tone danger, "🔴 <not active>" with tone danger or "<not '
-            . 'rated>" without a tone, the part in angle brackets written in the language of your answer, and '
-            . 'rows for the status, the rating with the score and the rating description, the recommended credit '
-            . 'limit, the payment behaviour when present (days beyond terms, with the industry figure when '
-            . 'present) and the report date. Then the key figures as a table widget with exactly three columns, '
-            . 'the figure, the latest year end and the year before (their tokens as column labels), and one row '
-            . 'per figure, at most five: revenue, operating profit, profit after tax, shareholders\' equity and '
-            . 'working capital, leaving out the ones that are empty. End with one short sentence that presents '
-            . 'the credit limit as Creditsafe\'s recommendation, not as a decision of your own. For a question '
-            . 'about a credit limit, you cannot compare amounts you only see as tokens: show Creditsafe\'s '
-            . 'recommended limit next to the requested amount and, when available, the customer\'s order history '
-            . 'from the order tools, and leave the judgement to the user. When missing_sections is not empty, say '
-            . 'which parts were not available.';
+        return 'Answer with the report widget, also when the user only picked a company: a reply without it is '
+            . 'incomplete. Write a ```mago block that starts with {"type":"creditsafeReport" and is the value of '
+            . '"widget" in the result, without the "widget" key around it, copied in full and unchanged except '
+            . 'for lang: set that to the two-letter code of the language of the user\'s own questions, such as en '
+            . 'or nl. A picked option such as a company with its status and connect_id does not change that '
+            . 'language. The panel draws the report card and the table of key figures from the block and adds the '
+            . 'labels itself, so do not build another record, table or list and do not repeat the values in your '
+            . 'own text. Put one short sentence before the block, and after it one that names the credit limit as '
+            . 'what Creditsafe recommends, not as a decision of your own, both in the user\'s language. Every '
+            . 'value except risk is a token (mago://type_N) that the panel turns into the real value for the '
+            . 'administrator, so treat it as the number or text it stands for, copy it exactly, and never guess, '
+            . 'round, translate or calculate with it. For a question about a credit limit, you cannot compare '
+            . 'amounts you only see as tokens: show the recommended limit next to the requested amount and, when '
+            . 'available, the customer\'s order history from the order tools, and leave the judgement to the '
+            . 'user. When missing_sections is not empty, say which parts were not available.';
     }
 
     /**
@@ -188,6 +193,16 @@ class CreditReport implements AvailabilityAwareToolInterface
         if ($connectId === '' || preg_match('/^[A-Za-z0-9 _.-]{1,60}$/', $connectId) !== 1) {
             return ['error' => 'creditsafe_get_credit_report needs the connect_id of a company from '
                 . 'creditsafe_search_company'];
+        }
+
+        // The model sometimes drops the mago:// of the token, which then cannot be turned back into the
+        // id. The message does not spell out the whole token: the privacy filter would defuse it.
+        if (preg_match('/^[a-z]+_\d+$/', $connectId) === 1) {
+            return ['error' => sprintf(
+                'The connect_id is missing the start of its token. Call creditsafe_get_credit_report again '
+                    . 'right away, with mago:// directly in front of %s.',
+                $connectId
+            )];
         }
 
         try {
@@ -209,16 +224,63 @@ class CreditReport implements AvailabilityAwareToolInterface
         }
         unset($company['is_active']);
 
+        $reportDate = $this->date(Values::date($response['dateOfOrder'] ?? ''));
+        $paymentBehaviour = $this->paymentBehaviour($report['paymentData'] ?? null);
+        $financials = $this->financials($report['financialStatements'] ?? null);
+
         return [
+            'widget' => $this->widget($company, $creditRating, $paymentBehaviour, $financials, $reportDate),
             'connect_id' => $connectId,
-            'report_date' => $this->date(Values::date($response['dateOfOrder'] ?? '')),
+            'report_date' => $reportDate,
             'company' => $company,
             'credit_rating' => $creditRating,
-            'payment_behaviour' => $this->paymentBehaviour($report['paymentData'] ?? null),
-            'financials' => $this->financials($report['financialStatements'] ?? null),
+            'payment_behaviour' => $paymentBehaviour,
+            'financials' => $financials,
             'missing_sections' => array_values(array_filter(
                 array_map([Values::class, 'text'], (array)($response['failedSections'] ?? []))
             )),
+        ];
+    }
+
+    /**
+     * What the creditsafeReport widget of mago-ui-mixin.js draws. It is ready to copy, so the model does
+     * not have to lay out the report itself and cannot leave a part of it out.
+     *
+     * @param array<string, mixed> $company
+     * @param array<string, mixed> $creditRating
+     * @param array<string, mixed> $paymentBehaviour
+     * @param array<int, array<string, mixed>> $financials
+     * @return array<string, mixed>
+     */
+    private function widget(
+        array $company,
+        array $creditRating,
+        array $paymentBehaviour,
+        array $financials,
+        string $reportDate
+    ): array {
+        $filled = static fn (mixed $value): bool => $value !== '' && $value !== null;
+        $figures = array_flip(self::WIDGET_FIGURES);
+
+        return [
+            'type' => 'creditsafeReport',
+            'lang' => 'en',
+            'risk' => $creditRating['risk'],
+            ...array_filter([
+                'name' => $company['name'],
+                'status' => $company['status'],
+                'rating' => $creditRating['rating'],
+                'score' => $creditRating['score'],
+                'rating_description' => $creditRating['rating_description'],
+                'credit_limit' => $creditRating['credit_limit'],
+                'days_beyond_terms' => $paymentBehaviour['days_beyond_terms'] ?? null,
+                'industry_days_beyond_terms' => $paymentBehaviour['industry_days_beyond_terms'] ?? null,
+                'report_date' => $reportDate,
+            ], $filled),
+            'years' => array_map(
+                static fn (array $year): array => array_filter(array_intersect_key($year, $figures), $filled),
+                $financials
+            ),
         ];
     }
 
