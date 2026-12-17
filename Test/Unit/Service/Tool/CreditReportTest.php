@@ -151,6 +151,20 @@ class CreditReportTest extends TestCase
         self::assertSame(['risk'], $public);
     }
 
+    public function testTheLayoutInTheInstructionsIsValidAndUsesReturnedFields(): void
+    {
+        $tool = $this->tool(self::response());
+        preg_match_all('/```mago\n(.*?)\n```/s', $tool->getInstructions(), $blocks);
+
+        self::assertSame(['record', 'table'], array_map(
+            static fn (string $json) => json_decode($json, true, 512, JSON_THROW_ON_ERROR)['type'],
+            $blocks[1]
+        ));
+
+        preg_match_all('/\{([a-z_]+)\}/', $tool->getInstructions(), $fields);
+        self::assertSame([], array_diff($fields[1], array_keys($tool->getFieldClassification())));
+    }
+
     public function testAnInactiveCompanyIsMarkedSo(): void
     {
         $response = self::response();
@@ -192,6 +206,17 @@ class CreditReportTest extends TestCase
 
         self::assertArrayHasKey('error', $tool->execute(['connect_id' => '../authenticate']));
         self::assertArrayHasKey('error', $tool->execute([]));
+    }
+
+    public function testATokenWithoutItsStartIsExplainedWithoutARequest(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->expects(self::never())->method('get');
+
+        $tool = new CreditReport($client, $this->config(), $this->locale());
+        $error = $tool->execute(['connect_id' => 'connectid_1'])['error'];
+
+        self::assertStringContainsString('mago:// directly in front of connectid_1', $error);
     }
 
     public function testAnApiFailureIsReturnedAsAnError(): void

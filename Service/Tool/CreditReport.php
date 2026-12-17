@@ -70,7 +70,8 @@ class CreditReport implements AvailabilityAwareToolInterface
             'properties' => [
                 'connect_id' => [
                     'type' => 'string',
-                    'description' => 'The connect_id of the company, from creditsafe_search_company',
+                    'description' => 'The connect_id of the company, from creditsafe_search_company, copied in full '
+                        . 'including mago:// when it starts with that',
                 ],
             ],
             'required' => ['connect_id'],
@@ -154,28 +155,42 @@ class CreditReport implements AvailabilityAwareToolInterface
 
     public function getInstructions(): string
     {
-        return 'Answer in the language the user wrote their questions in. A message that is only a picked option, '
-            . 'such as a company with its status and connect_id, does not change that language: keep the language '
-            . 'of the user\'s earlier messages. Every value in this report reaches you as a token '
-            . '(mago://type_N), except risk; the panel shows the administrator the real value. Put each token in '
-            . 'your answer exactly as it came back, and never guess, round, translate or calculate with what it '
-            . 'stands for. Write your own words and the labels in the user\'s language. Lay the report out like '
-            . 'this. When risk is inactive, open with a callout widget, tone danger, that warns that Creditsafe '
-            . 'reports the company as no longer active, with its status token. Then a record widget titled with '
-            . 'the company\'s name token, its badge the risk as "🟢 <low risk>" with tone ok, "🟠 <medium risk>" '
-            . 'with tone warn, "🔴 <high risk>" with tone danger, "🔴 <not active>" with tone danger or "<not '
-            . 'rated>" without a tone, the part in angle brackets written in the language of your answer, and '
-            . 'rows for the status, the rating with the score and the rating description, the recommended credit '
-            . 'limit, the payment behaviour when present (days beyond terms, with the industry figure when '
-            . 'present) and the report date. Then the key figures as a table widget with exactly three columns, '
-            . 'the figure, the latest year end and the year before (their tokens as column labels), and one row '
-            . 'per figure, at most five: revenue, operating profit, profit after tax, shareholders\' equity and '
-            . 'working capital, leaving out the ones that are empty. End with one short sentence that presents '
-            . 'the credit limit as Creditsafe\'s recommendation, not as a decision of your own. For a question '
-            . 'about a credit limit, you cannot compare amounts you only see as tokens: show Creditsafe\'s '
-            . 'recommended limit next to the requested amount and, when available, the customer\'s order history '
-            . 'from the order tools, and leave the judgement to the user. When missing_sections is not empty, say '
-            . 'which parts were not available.';
+        return 'Always show the report as the widgets below, also when the user only picked a company: a reply '
+            . 'without the record widget is incomplete, and so is one without the table widget when financials '
+            . 'has years. Copy the blocks and fill them in. Text in <angle brackets> is a description: replace '
+            . 'it, brackets included, by your own words in the language of the user\'s own questions, so no < or '
+            . '> is left in your reply. A picked option such as a company with its status and connect_id does not '
+            . 'change that language. For a field name in {curly braces} put that field\'s value exactly as it '
+            . 'came back. Every value except risk is a token (mago://type_N) that the panel turns into the real '
+            . 'value for the administrator, so treat it as the number or text it stands for, and never guess, '
+            . 'round, translate or calculate with it. Leave out a row when its field is empty.' . "\n"
+            . '```mago' . "\n"
+            . '{"type":"record","title":"{name}","badge":{"text":"🟢 <low risk>","tone":"ok"},"rows":['
+            . '{"label":"<Status>","value":"{status}"},'
+            . '{"label":"<Rating>","value":"{rating} · {score} · {rating_description}"},'
+            . '{"label":"<Recommended credit limit>","value":"{credit_limit}","strong":true},'
+            . '{"label":"<Payment behaviour>","value":"{days_beyond_terms} <days beyond terms>"},'
+            . '{"label":"<Report date>","value":"{report_date}"}]}' . "\n"
+            . '```' . "\n"
+            . 'The badge follows risk: low is "🟢 <low risk>" with tone ok, medium "🟠 <medium risk>" with tone '
+            . 'warn, high "🔴 <high risk>" with tone danger, inactive "🔴 <not active>" with tone danger, and not '
+            . 'rated "<not rated>" without a tone. When risk is inactive, put a callout widget with tone danger '
+            . 'before the record, warning that Creditsafe reports the company as no longer active. When there is '
+            . 'an industry figure for the payment behaviour, add it to that row.' . "\n"
+            . 'When financials has years, follow with their key figures, one column per year, latest first:' . "\n"
+            . '```mago' . "\n"
+            . '{"type":"table","columns":[{"key":"figure","label":"<Figure>"},{"key":"y1","label":"{year_end}"},'
+            . '{"key":"y2","label":"{year_end}"}],'
+            . '"rows":[{"figure":"<Revenue>","y1":"{revenue}","y2":"{revenue}"}]}' . "\n"
+            . '```' . "\n"
+            . 'Give the table one row for each of revenue, operating profit, profit after tax, shareholders\' '
+            . 'equity and working capital that has a value. When financials is empty, write one sentence saying '
+            . 'that Creditsafe has no annual figures for this company instead of the table. Close with one '
+            . 'sentence that names {credit_limit} as the credit limit Creditsafe recommends, not as a decision of '
+            . 'your own. For a question about a credit limit, you cannot compare amounts you only see as tokens: '
+            . 'show the recommended limit next to the requested amount and, when available, the customer\'s order '
+            . 'history from the order tools, and leave the judgement to the user. When missing_sections is not '
+            . 'empty, say which parts were not available.';
     }
 
     /**
@@ -188,6 +203,16 @@ class CreditReport implements AvailabilityAwareToolInterface
         if ($connectId === '' || preg_match('/^[A-Za-z0-9 _.-]{1,60}$/', $connectId) !== 1) {
             return ['error' => 'creditsafe_get_credit_report needs the connect_id of a company from '
                 . 'creditsafe_search_company'];
+        }
+
+        // The model sometimes drops the mago:// of the token, which then cannot be turned back into the
+        // id. The message does not spell out the whole token: the privacy filter would defuse it.
+        if (preg_match('/^[a-z]+_\d+$/', $connectId) === 1) {
+            return ['error' => sprintf(
+                'The connect_id is missing the start of its token. Call creditsafe_get_credit_report again '
+                    . 'right away, with mago:// directly in front of %s.',
+                $connectId
+            )];
         }
 
         try {
