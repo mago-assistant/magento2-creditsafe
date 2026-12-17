@@ -32,6 +32,16 @@ class CreditReport implements AvailabilityAwareToolInterface
         'E' => 'not rated',
     ];
 
+    /** The financial fields the widget shows per year */
+    private const WIDGET_FIGURES = [
+        'year_end',
+        'revenue',
+        'operating_profit',
+        'profit_after_tax',
+        'shareholders_equity',
+        'working_capital',
+    ];
+
     public function __construct(
         private readonly Client $client,
         private readonly Config $config,
@@ -149,48 +159,28 @@ class CreditReport implements AvailabilityAwareToolInterface
             'missing_sections' => 'section',
         ];
 
-        return ['risk' => [PiiClass::PUBLIC]]
+        // "type" and "lang" are the module's own, they only tell the panel how to draw the widget
+        return ['risk' => [PiiClass::PUBLIC], 'type' => [PiiClass::PUBLIC], 'lang' => [PiiClass::PUBLIC]]
             + array_map(static fn (string $type) => [PiiClass::TOKENISE, $type], $tokenTypes);
     }
 
     public function getInstructions(): string
     {
-        return 'Always show the report as the widgets below, also when the user only picked a company: a reply '
-            . 'without the record widget is incomplete, and so is one without the table widget when financials '
-            . 'has years. Copy the blocks and fill them in. Text in <angle brackets> is a description: replace '
-            . 'it, brackets included, by your own words in the language of the user\'s own questions, so no < or '
-            . '> is left in your reply. A picked option such as a company with its status and connect_id does not '
-            . 'change that language. For a field name in {curly braces} put that field\'s value exactly as it '
-            . 'came back. Every value except risk is a token (mago://type_N) that the panel turns into the real '
-            . 'value for the administrator, so treat it as the number or text it stands for, and never guess, '
-            . 'round, translate or calculate with it. Leave out a row when its field is empty.' . "\n"
-            . '```mago' . "\n"
-            . '{"type":"record","title":"{name}","badge":{"text":"🟢 <low risk>","tone":"ok"},"rows":['
-            . '{"label":"<Status>","value":"{status}"},'
-            . '{"label":"<Rating>","value":"{rating} · {score} · {rating_description}"},'
-            . '{"label":"<Recommended credit limit>","value":"{credit_limit}","strong":true},'
-            . '{"label":"<Payment behaviour>","value":"{days_beyond_terms} <days beyond terms>"},'
-            . '{"label":"<Report date>","value":"{report_date}"}]}' . "\n"
-            . '```' . "\n"
-            . 'The badge follows risk: low is "🟢 <low risk>" with tone ok, medium "🟠 <medium risk>" with tone '
-            . 'warn, high "🔴 <high risk>" with tone danger, inactive "🔴 <not active>" with tone danger, and not '
-            . 'rated "<not rated>" without a tone. When risk is inactive, put a callout widget with tone danger '
-            . 'before the record, warning that Creditsafe reports the company as no longer active. When there is '
-            . 'an industry figure for the payment behaviour, add it to that row.' . "\n"
-            . 'When financials has years, follow with their key figures, one column per year, latest first:' . "\n"
-            . '```mago' . "\n"
-            . '{"type":"table","columns":[{"key":"figure","label":"<Figure>"},{"key":"y1","label":"{year_end}"},'
-            . '{"key":"y2","label":"{year_end}"}],'
-            . '"rows":[{"figure":"<Revenue>","y1":"{revenue}","y2":"{revenue}"}]}' . "\n"
-            . '```' . "\n"
-            . 'Give the table one row for each of revenue, operating profit, profit after tax, shareholders\' '
-            . 'equity and working capital that has a value. When financials is empty, write one sentence saying '
-            . 'that Creditsafe has no annual figures for this company instead of the table. Close with one '
-            . 'sentence that names {credit_limit} as the credit limit Creditsafe recommends, not as a decision of '
-            . 'your own. For a question about a credit limit, you cannot compare amounts you only see as tokens: '
-            . 'show the recommended limit next to the requested amount and, when available, the customer\'s order '
-            . 'history from the order tools, and leave the judgement to the user. When missing_sections is not '
-            . 'empty, say which parts were not available.';
+        return 'Answer with the report widget, also when the user only picked a company: a reply without it is '
+            . 'incomplete. Write a ```mago block that starts with {"type":"creditsafeReport" and is the value of '
+            . '"widget" in the result, without the "widget" key around it, copied in full and unchanged except '
+            . 'for lang: set that to the two-letter code of the language of the user\'s own questions, such as en '
+            . 'or nl. A picked option such as a company with its status and connect_id does not change that '
+            . 'language. The panel draws the report card and the table of key figures from the block and adds the '
+            . 'labels itself, so do not build another record, table or list and do not repeat the values in your '
+            . 'own text. Put one short sentence before the block, and after it one that names the credit limit as '
+            . 'what Creditsafe recommends, not as a decision of your own, both in the user\'s language. Every '
+            . 'value except risk is a token (mago://type_N) that the panel turns into the real value for the '
+            . 'administrator, so treat it as the number or text it stands for, copy it exactly, and never guess, '
+            . 'round, translate or calculate with it. For a question about a credit limit, you cannot compare '
+            . 'amounts you only see as tokens: show the recommended limit next to the requested amount and, when '
+            . 'available, the customer\'s order history from the order tools, and leave the judgement to the '
+            . 'user. When missing_sections is not empty, say which parts were not available.';
     }
 
     /**
@@ -234,16 +224,63 @@ class CreditReport implements AvailabilityAwareToolInterface
         }
         unset($company['is_active']);
 
+        $reportDate = $this->date(Values::date($response['dateOfOrder'] ?? ''));
+        $paymentBehaviour = $this->paymentBehaviour($report['paymentData'] ?? null);
+        $financials = $this->financials($report['financialStatements'] ?? null);
+
         return [
+            'widget' => $this->widget($company, $creditRating, $paymentBehaviour, $financials, $reportDate),
             'connect_id' => $connectId,
-            'report_date' => $this->date(Values::date($response['dateOfOrder'] ?? '')),
+            'report_date' => $reportDate,
             'company' => $company,
             'credit_rating' => $creditRating,
-            'payment_behaviour' => $this->paymentBehaviour($report['paymentData'] ?? null),
-            'financials' => $this->financials($report['financialStatements'] ?? null),
+            'payment_behaviour' => $paymentBehaviour,
+            'financials' => $financials,
             'missing_sections' => array_values(array_filter(
                 array_map([Values::class, 'text'], (array)($response['failedSections'] ?? []))
             )),
+        ];
+    }
+
+    /**
+     * What the creditsafeReport widget of mago-ui-mixin.js draws. It is ready to copy, so the model does
+     * not have to lay out the report itself and cannot leave a part of it out.
+     *
+     * @param array<string, mixed> $company
+     * @param array<string, mixed> $creditRating
+     * @param array<string, mixed> $paymentBehaviour
+     * @param array<int, array<string, mixed>> $financials
+     * @return array<string, mixed>
+     */
+    private function widget(
+        array $company,
+        array $creditRating,
+        array $paymentBehaviour,
+        array $financials,
+        string $reportDate
+    ): array {
+        $filled = static fn (mixed $value): bool => $value !== '' && $value !== null;
+        $figures = array_flip(self::WIDGET_FIGURES);
+
+        return [
+            'type' => 'creditsafeReport',
+            'lang' => 'en',
+            'risk' => $creditRating['risk'],
+            ...array_filter([
+                'name' => $company['name'],
+                'status' => $company['status'],
+                'rating' => $creditRating['rating'],
+                'score' => $creditRating['score'],
+                'rating_description' => $creditRating['rating_description'],
+                'credit_limit' => $creditRating['credit_limit'],
+                'days_beyond_terms' => $paymentBehaviour['days_beyond_terms'] ?? null,
+                'industry_days_beyond_terms' => $paymentBehaviour['industry_days_beyond_terms'] ?? null,
+                'report_date' => $reportDate,
+            ], $filled),
+            'years' => array_map(
+                static fn (array $year): array => array_filter(array_intersect_key($year, $figures), $filled),
+                $financials
+            ),
         ];
     }
 

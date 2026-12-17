@@ -148,21 +148,31 @@ class CreditReportTest extends TestCase
             static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
         ));
 
-        self::assertSame(['risk'], $public);
+        self::assertSame(['risk', 'type', 'lang'], $public);
     }
 
-    public function testTheLayoutInTheInstructionsIsValidAndUsesReturnedFields(): void
+    public function testTheWidgetIsReadyToCopy(): void
     {
-        $tool = $this->tool(self::response());
-        preg_match_all('/```mago\n(.*?)\n```/s', $tool->getInstructions(), $blocks);
+        $widget = $this->tool(self::response())->execute(['connect_id' => 'NL-X-123456780000'])['widget'];
 
-        self::assertSame(['record', 'table'], array_map(
-            static fn (string $json) => json_decode($json, true, 512, JSON_THROW_ON_ERROR)['type'],
-            $blocks[1]
-        ));
+        self::assertSame('creditsafeReport', $widget['type']);
+        self::assertSame('low', $widget['risk']);
+        self::assertSame('Acme B.V.', $widget['name']);
+        self::assertSame('€25,000', $widget['credit_limit']);
+        self::assertSame(4, $widget['days_beyond_terms']);
+        self::assertSame(['Dec 31, 2025', 'Dec 31, 2024'], array_column($widget['years'], 'year_end'));
+        self::assertSame('€1,200,000', $widget['years'][0]['revenue']);
+    }
 
-        preg_match_all('/\{([a-z_]+)\}/', $tool->getInstructions(), $fields);
-        self::assertSame([], array_diff($fields[1], array_keys($tool->getFieldClassification())));
+    public function testTheWidgetLeavesOutWhatCreditsafeDoesNotHave(): void
+    {
+        $response = self::response();
+        unset($response['report']['paymentData'], $response['report']['financialStatements']);
+
+        $widget = $this->tool($response)->execute(['connect_id' => 'NL-X-1'])['widget'];
+
+        self::assertArrayNotHasKey('days_beyond_terms', $widget);
+        self::assertSame([], $widget['years']);
     }
 
     public function testAnInactiveCompanyIsMarkedSo(): void
@@ -174,6 +184,7 @@ class CreditReportTest extends TestCase
 
         self::assertSame('Bankrupt', $result['company']['status']);
         self::assertSame('inactive', $result['credit_rating']['risk']);
+        self::assertSame('inactive', $result['widget']['risk']);
     }
 
     public function testADaysBeyondTermsNumberIsReadToo(): void
