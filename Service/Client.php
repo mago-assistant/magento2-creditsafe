@@ -20,7 +20,9 @@ use MagoAssistant\Creditsafe\Model\Config;
  * Authentication is the delicate part. A token lasts an hour, and /authenticate allows only five
  * invalid attempts per two minutes before it locks the account out for a while. So the token is
  * cached (encrypted) and reused until shortly before it expires, and a rejected login is remembered
- * for two minutes, so a chat that keeps asking does not use up the remaining attempts.
+ * for two minutes, so a chat that keeps asking does not use up the remaining attempts. Whatever
+ * the password, a username gets only a few rejected logins in that window, so trying passwords with
+ * the Test connection button cannot lock the account either.
  */
 class Client
 {
@@ -31,6 +33,9 @@ class Client
 
     /** As long as Creditsafe's own window for invalid login attempts */
     private const AUTH_FAILURE_CACHE_LIFETIME = 120;
+
+    /** Rejected logins per username in that window: below Creditsafe's five, so the account stays usable */
+    private const MAX_REJECTED_LOGINS = 3;
 
     private const CACHE_PREFIX = 'mago_creditsafe_';
 
@@ -66,7 +71,7 @@ class Client
         [$status, $body] = $this->send($url, $this->token());
         if ($status === 401) {
             // The cached token expired early or was revoked: log in once more, never in a loop
-            $this->cache->remove($this->cacheKey('token'));
+            $this->cache->remove($this->savedAccountKey('token'));
             [$status, $body] = $this->send($url, $this->token());
         }
 
@@ -82,7 +87,7 @@ class Client
      */
     private function token(): string
     {
-        $cached = $this->cache->load($this->cacheKey('token'));
+        $cached = $this->cache->load($this->savedAccountKey('token'));
         if (is_string($cached) && $cached !== '') {
             $token = $this->encryptor->decrypt($cached);
             if ($token !== '') {
@@ -90,7 +95,7 @@ class Client
             }
         }
 
-        if ($this->cache->load($this->cacheKey('auth_failed'))) {
+        if ($this->cache->load($this->savedAccountKey('auth_failed'))) {
             throw $this->rejectedLogin();
         }
 
@@ -100,13 +105,13 @@ class Client
             $this->config->getPassword()
         );
         if ($token === null) {
-            $this->cache->save('1', $this->cacheKey('auth_failed'), [], self::AUTH_FAILURE_CACHE_LIFETIME);
+            $this->cache->save('1', $this->savedAccountKey('auth_failed'), [], self::AUTH_FAILURE_CACHE_LIFETIME);
             throw $this->rejectedLogin();
         }
 
         $this->cache->save(
             $this->encryptor->encrypt($token),
-            $this->cacheKey('token'),
+            $this->savedAccountKey('token'),
             [],
             self::TOKEN_CACHE_LIFETIME
         );
@@ -144,15 +149,27 @@ class Client
      */
     private function login(string $baseUrl, string $username, string $password): ?string
     {
+        $rejectedKey = $this->cacheKey('rejected_logins', $baseUrl, $username);
+        $rejected = (int)$this->cache->load($rejectedKey);
+        if ($rejected >= self::MAX_REJECTED_LOGINS) {
+            throw new CreditsafeException(
+                'Creditsafe rejected this username too often. Wait two minutes before trying again, '
+                . 'so Creditsafe does not lock the account'
+            );
+        }
+
+        // The password never follows a redirect: it goes to the login URL itself or nowhere
         [$status, $body] = $this->request(function (Curl $curl) use ($baseUrl, $username, $password) {
             $curl->addHeader('Content-Type', 'application/json');
             $curl->post($baseUrl . '/authenticate', (string)$this->json->serialize([
                 'username' => $username,
                 'password' => $password,
             ]));
-        });
+        }, false);
 
         if ($status === 400 || $status === 401) {
+            $this->cache->save((string)($rejected + 1), $rejectedKey, [], self::AUTH_FAILURE_CACHE_LIFETIME);
+
             return null;
         }
 
@@ -181,21 +198,26 @@ class Client
     }
 
     /**
-     * One call, retried on a 429 with an increasing delay.
+     * One call over HTTPS only, retried on a 429 with an increasing delay.
      *
      * @param callable(Curl): void $call
      * @return array{0: int, 1: string}
      * @throws CreditsafeException
      */
-    private function request(callable $call): array
+    private function request(callable $call, bool $followRedirects = true): array
     {
         for ($attempt = 0; ; $attempt++) {
             try {
                 // A fresh client per call: a shared one carries headers from whoever used it before
                 $curl = $this->curlFactory->create();
                 $curl->setTimeout(self::TIMEOUT_SECONDS);
-                // A report over 10 MB answers with a redirect to a download link
-                $curl->setOptions([CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
+                $curl->setOptions([
+                    CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                    CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                    // A report over 10 MB answers with a redirect to a download link
+                    CURLOPT_FOLLOWLOCATION => $followRedirects,
+                    CURLOPT_MAXREDIRS => 3,
+                ]);
                 $call($curl);
                 $status = $curl->getStatus();
                 $body = $curl->getBody();
@@ -273,15 +295,25 @@ class Client
     }
 
     /**
-     * Tied to the environment and credentials, so a changed password or a switch to live never
-     * reuses the old token or the old rejection.
+     * Tied to the environment and the saved credentials, so a changed password or a switch to live
+     * never reuses the old token or the old rejection.
      */
-    private function cacheKey(string $name): string
+    private function savedAccountKey(string $name): string
     {
-        return self::CACHE_PREFIX . $name . '_' . hash('sha256', implode("\0", [
+        return $this->cacheKey(
+            $name,
             $this->config->getBaseUrl(),
             $this->config->getUsername(),
-            $this->config->getPassword(),
-        ]));
+            $this->config->getPassword()
+        );
+    }
+
+    /**
+     * Hashed with the store's encryption key: the cache holds no plain hash of the password that
+     * could be checked against a list of common passwords.
+     */
+    private function cacheKey(string $name, string ...$parts): string
+    {
+        return self::CACHE_PREFIX . $name . '_' . $this->encryptor->hash(implode("\0", $parts));
     }
 }

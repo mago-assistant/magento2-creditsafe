@@ -26,15 +26,16 @@ jobs:
       - name: Start Magento container
         run: docker run --detach --name magento ghcr.io/controlaltdelete-nl/magento2-in-a-box/magento-project-community-edition:${{ matrix.PHP_VERSION }}-magento${{ matrix.MAGENTO_VERSION }}
 
-      # Core has no tagged release yet, so it comes off Packagist's dev-main; its own AI base
-      # dependency is unreleased too and needs the same alias core's CI uses. Drop both once tagged.
+      # Core comes off Packagist's dev-main, so the add-on is checked against what core is about to
+      # release. The alias lets it satisfy the add-on's ^1.2 constraint. Core's own AI base dependency
+      # is unreleased and needs the same alias core's CI uses.
       # The LM Studio platform is only a suggestion of core's, installed here as core's own CI does.
       - name: Install Mago core and its AI base dependency
         run: |
           docker exec magento composer config repositories.mage-os-ai-base vcs https://github.com/mage-os-lab/module-ai-base
           docker exec magento ./retry "composer require --no-update mage-os/module-ai-base:'dev-main as 1.0.0'"
           docker exec magento ./retry "composer require --no-update symfony/ai-lm-studio-platform:'*'"
-          docker exec magento ./retry "composer require --no-update mago-assistant/magento2-mago:dev-main"
+          docker exec magento ./retry "composer require --no-update mago-assistant/magento2-mago:'dev-main as 1.2.0'"
 
       - name: Upload module into container
         run: |

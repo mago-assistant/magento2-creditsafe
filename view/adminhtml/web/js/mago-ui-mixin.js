@@ -4,7 +4,9 @@
  * Registers the creditsafeReport answer widget: the credit report as a card with a table of key figures.
  *
  * The spec is the "widget" object of creditsafe_get_credit_report. Its values are privacy tokens that the
- * panel replaces by the real values after this has run, so they are only ever placed as text.
+ * panel replaces by the real values after this has run, so they are only ever placed as text. A value that
+ * is not a token of the expected type is left out: the model wrote it itself, and a card that looks like a
+ * Creditsafe report may only show what Creditsafe returned.
  */
 define([], () => {
     'use strict';
@@ -73,6 +75,28 @@ define([], () => {
 
     const FIGURES = ['revenue', 'operating_profit', 'profit_after_tax', 'shareholders_equity', 'working_capital'];
 
+    /** The token type each field gets from the tool's field classification */
+    const TOKEN_TYPES = {
+        name: 'name',
+        status: 'status',
+        rating: 'rating',
+        score: 'score',
+        rating_description: 'rating',
+        credit_limit: 'amount',
+        days_beyond_terms: 'days',
+        industry_days_beyond_terms: 'days',
+        report_date: 'date',
+        year_end: 'date',
+        ...Object.fromEntries(FIGURES.map((figure) => [figure, 'amount']))
+    };
+
+    const tokensOf = (values) => Object.fromEntries(Object.entries(TOKEN_TYPES).map(([field, type]) => [
+        field,
+        typeof values?.[field] === 'string' && new RegExp(`^mago://${type}_\\d+$`).test(values[field])
+            ? values[field]
+            : ''
+    ]));
+
     const languageOf = (lang) => [lang, document.documentElement.lang]
         .map((code) => String(code ?? '').slice(0, 2).toLowerCase())
         .find((code) => Object.hasOwn(LABELS, code)) ?? 'en';
@@ -116,26 +140,14 @@ define([], () => {
         });
     };
 
-    // The model sometimes copies the report with the "widget" key of the tool result still around it
-    const unwrap = (json) => {
-        try {
-            const {widget} = JSON.parse(json);
-
-            return widget?.type === 'creditsafeReport' ? JSON.stringify(widget) : json;
-        } catch {
-            return json;
-        }
-    };
-
     return (MagoUI) => {
-        const {renderJson} = MagoUI;
-        MagoUI.renderJson = (json, ...rest) => renderJson(unwrap(json), ...rest);
-
-        MagoUI.register('creditsafeReport', (report) => {
-            const lang = languageOf(report.lang);
+        MagoUI.register('creditsafeReport', (spec) => {
+            const lang = languageOf(spec.lang);
             const labels = LABELS[lang];
-            const years = (Array.isArray(report.years) ? report.years : [])
-                .filter((year) => year && typeof year === 'object')
+            const report = {risk: spec.risk, ...tokensOf(spec)};
+            const years = (Array.isArray(spec.years) ? spec.years : [])
+                .map(tokensOf)
+                .filter((year) => year.year_end)
                 .slice(0, 2);
             const table = tableOf(MagoUI, years, labels);
             const rows = [

@@ -29,6 +29,9 @@ class ClientTest extends TestCase
 
     private bool $configured = true;
 
+    /** @var array<int, array<int, mixed>> the cURL options of each call */
+    private array $options = [];
+
     public function testItLogsInOnceAndReusesTheCachedToken(): void
     {
         $this->responses = [[200, '{"token":"jwt-1"}'], [200, '{"totalSize":0}'], [200, '{"totalSize":1}']];
@@ -154,7 +157,53 @@ class ClientTest extends TestCase
             self::assertSame('Creditsafe rejected the username or password', $e->getMessage());
         }
 
-        self::assertSame([], $this->cache, 'the saved account is not marked as rejected');
+        self::assertSame(
+            [],
+            preg_grep('/auth_failed|token/', array_keys($this->cache)),
+            'the saved account is not marked as rejected'
+        );
+    }
+
+    public function testTheTestButtonCannotLockTheAccountWithWrongPasswords(): void
+    {
+        $this->responses = array_fill(0, 5, [401, '{"message":"Invalid credentials"}']);
+        $client = $this->client();
+
+        foreach (['one', 'two', 'three', 'four'] as $password) {
+            try {
+                $client->checkAccount('sandbox', 'form-user', $password);
+                self::fail('A rejected login must throw');
+            } catch (CreditsafeException $e) {
+                $message = $e->getMessage();
+            }
+        }
+
+        self::assertCount(3, $this->calls, 'the fourth password is not sent to Creditsafe');
+        self::assertStringContainsString('Wait two minutes', $message);
+    }
+
+    public function testThePasswordNeverFollowsARedirectAndOnlyTravelsOverHttps(): void
+    {
+        $this->responses = [[200, '{"token":"jwt-1"}'], [200, '{}']];
+        $this->client()->get('/companies/NL-X-1');
+
+        [$login, $report] = $this->options;
+        self::assertFalse($login[CURLOPT_FOLLOWLOCATION]);
+        self::assertTrue($report[CURLOPT_FOLLOWLOCATION], 'a large report redirects to its download');
+        foreach ([$login, $report] as $options) {
+            self::assertSame(CURLPROTO_HTTPS, $options[CURLOPT_PROTOCOLS]);
+            self::assertSame(CURLPROTO_HTTPS, $options[CURLOPT_REDIR_PROTOCOLS]);
+        }
+    }
+
+    public function testThePasswordIsNotInTheCacheKeyAsAPlainHash(): void
+    {
+        $this->responses = [[200, '{"token":"jwt-1"}'], [200, '{}']];
+        $this->client()->get('/companies/NL-X-1');
+
+        $plain = hash('sha256', implode("\0", ['https://connect.sandbox.creditsafe.com/v1', 'user', 'secret']));
+        self::assertSame([], preg_grep('/' . $plain . '/', array_keys($this->cache)));
+        self::assertNotSame([], preg_grep('/^mago_creditsafe_token_hmac\(/', array_keys($this->cache)));
     }
 
     private function client(): Client
@@ -189,6 +238,9 @@ class ClientTest extends TestCase
         $encryptor->method('decrypt')->willReturnCallback(
             fn (string $value) => (string)preg_replace('/^enc\((.*)\)$/', '$1', $value)
         );
+        $encryptor->method('hash')->willReturnCallback(
+            fn (string $value) => 'hmac(' . hash_hmac('sha256', $value, 'test-key') . ')'
+        );
 
         return new Client($config, $curlFactory, $cache, $encryptor, new Json(), 0);
     }
@@ -205,6 +257,9 @@ class ClientTest extends TestCase
             $this->calls[] = [$method, $url, $status, $body];
             $state = ['status' => $status, 'body' => $body];
         };
+        $curl->method('setOptions')->willReturnCallback(function (array $options) {
+            $this->options[] = $options;
+        });
         $curl->method('post')->willReturnCallback(fn (string $url) => $answer('POST', $url));
         $curl->method('get')->willReturnCallback(fn (string $url) => $answer('GET', $url));
         $curl->method('getStatus')->willReturnCallback(function () use (&$state) {
