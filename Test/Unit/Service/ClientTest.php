@@ -238,7 +238,9 @@ class ClientTest extends TestCase
         $encryptor->method('decrypt')->willReturnCallback(
             fn (string $value) => (string)preg_replace('/^enc\((.*)\)$/', '$1', $value)
         );
-        $encryptor->method('hash')->willReturnCallback(fn (string $value) => 'hmac(' . md5($value) . ')');
+        $encryptor->method('hash')->willReturnCallback(
+            fn (string $value) => 'hmac(' . hash_hmac('sha256', $value, 'test-key') . ')'
+        );
 
         return new Client($config, $curlFactory, $cache, $encryptor, new Json(), 0);
     }
