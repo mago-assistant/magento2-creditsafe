@@ -16,7 +16,8 @@ Ask the assistant, in the admin chat panel:
 - *Show the latest financials and payment behaviour of company Y.*
 
 The assistant first searches Creditsafe and asks you to confirm the right company (name,
-registration number and address). Only then does it order the credit report, and it shows:
+registration number and address). Before the report is ordered, Mago asks you to confirm the order,
+because it can use up credits. The report shows:
 
 - the risk as 🟢 low, 🟠 medium or 🔴 high, with Creditsafe's rating and score;
 - the recommended credit limit and its currency;
@@ -27,9 +28,9 @@ registration number and address). Only then does it order the credit report, and
 A credit advice is always presented as Creditsafe's recommendation, not as a decision by the
 assistant.
 
-![The assistant finds bol.com B.V. in Creditsafe, asks for confirmation and shows the credit report as a card with a medium-risk badge, rating, credit limit, payment behaviour and the key figures of two years](docs/credit-report-example.png)
+![The assistant shows the credit report of the made-up company Voorbeeld Groothandel B.V. as a card with a low-risk badge, rating, credit limit, payment behaviour and the key figures of two years](docs/credit-report-example.png)
 
-*A credit report in the chat panel, ordered from the Creditsafe sandbox.*
+*A credit report in the chat panel. The company and its figures are made up.*
 
 For a question about an existing customer, the assistant reads the company name, VAT number and
 order history with Mago's own customer and order tools, which carry their own Magento permissions.
@@ -77,7 +78,10 @@ decides which account to use.
 
 The add-on logs in once and reuses the login token (cached encrypted) until shortly before it
 expires an hour later. A rejected username or password is remembered for two minutes, because
-Creditsafe locks the account out after five invalid attempts within two minutes.
+Creditsafe locks the account out after five invalid attempts within two minutes. For the same
+reason a username gets at most three rejected logins in those two minutes, whatever the password, so
+trying passwords with **Test connection** cannot lock the account either. The password only goes to
+Creditsafe's login URL over HTTPS and never follows a redirect.
 
 ## Permissions
 
@@ -93,7 +97,11 @@ So a role can search companies without being able to spend credits.
 
 ## Tools
 
-All tools only read: nothing is ever changed in Creditsafe, and no confirmation is asked.
+Nothing is ever changed in Creditsafe. Searching runs straight away; ordering a report can use up
+credits, so Mago shows a confirmation card first and orders it only after you allow it. That also
+means ordering a report needs Mago's write permission for `creditsafe_get_credit_report` (Skills &
+Permissions, or the *Mago Assistant › Write* ACL resource), next to the add-on's own report
+permission.
 
 | Tool | What it does |
 | --- | --- |
@@ -110,8 +118,9 @@ Creditsafe's data does not reach the AI provider. Every value a search or report
 company name and address to the rating, credit limit and financial figures, is masked: the model
 receives a token such as `mago://amount_1`, and the panel shows you the real value. Only three
 things are sent as they are: the risk band (low, medium, high, not rated or inactive), so the badge
-gets its colour and an inactive company its warning; the number of matches of a search; and the
-country you searched in. What you type in the chat itself does reach the AI provider.
+gets its colour and an inactive company its warning; the number of matches of a search and how many
+of them are shown; and the country you searched in. The report card only shows values that came
+back from Creditsafe as tokens, so the model cannot put figures of its own on it. What you type in the chat itself does reach the AI provider.
 
 Because the model only sees tokens, it cannot compare a requested credit limit with Creditsafe's
 recommendation or translate Creditsafe's own texts, such as the status and rating description.

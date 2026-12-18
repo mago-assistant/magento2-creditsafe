@@ -8,13 +8,19 @@ define(['mage/translate'], ($t) => {
 
     const field = (name) => document.getElementById(`mago_creditsafe_account_${name}`)?.value ?? '';
 
+    // The admin's own message styles, which add an icon, so the outcome does not rest on colour alone
+    const show = (status, text, tone = null) => {
+        status.className = tone ? `message message-${tone}` : 'note';
+        status.textContent = text;
+    };
+
     return (config, element) => {
         const button = element.querySelector('button');
         const status = element.querySelector('[role="status"]');
 
         button.addEventListener('click', async () => {
             button.disabled = true;
-            status.textContent = $t('Testing the connection...');
+            show(status, $t('Testing the connection...'));
 
             try {
                 const response = await fetch(config.url, {
@@ -29,9 +35,9 @@ define(['mage/translate'], ($t) => {
                 });
                 const result = await response.json();
 
-                status.textContent = result.message;
+                show(status, result.message, result.success ? 'success' : 'error');
             } catch {
-                status.textContent = $t('The connection test failed. Try again.');
+                show(status, $t('The connection test failed. Try again.'), 'error');
             } finally {
                 button.disabled = false;
             }

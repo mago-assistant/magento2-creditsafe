@@ -82,6 +82,7 @@ class SearchCompanyTest extends TestCase
         $result = $this->tool(self::RESPONSE)->execute(['country' => 'NL', 'reg_number' => '12345678']);
 
         self::assertSame(3, $result['total']);
+        self::assertSame('1 of 3', $result['shown']);
         self::assertSame([
             'connect_id' => 'NL-X-123456780000',
             'name' => 'Acme B.V.',
@@ -117,17 +118,19 @@ class SearchCompanyTest extends TestCase
             static fn (array $rule) => $rule[0] !== PiiClass::TOKENISE
         ));
 
-        self::assertSame(['country', 'total'], $public);
+        self::assertSame(['country', 'total', 'shown'], $public);
     }
 
-    public function testItLimitsTheNumberOfMatches(): void
+    public function testThePageSizeIsFixedWhateverTheModelAsks(): void
     {
         $client = $this->createMock(Client::class);
         $client->expects(self::once())->method('get')
-            ->with('/companies', self::callback(fn (array $query) => $query['pageSize'] === 25))
+            ->with('/companies', self::callback(fn (array $query) => $query['pageSize'] === 10))
             ->willReturn([]);
+        $tool = new SearchCompany($client, $this->config());
 
-        (new SearchCompany($client, $this->config()))->execute(['country' => 'NL', 'name' => 'Acme', 'limit' => 500]);
+        self::assertArrayNotHasKey('limit', $tool->getParameterSchema()['properties']);
+        $tool->execute(['country' => 'NL', 'name' => 'Acme', 'limit' => 1]);
     }
 
     public function testMissingArgumentsAreAnErrorWithoutARequest(): void

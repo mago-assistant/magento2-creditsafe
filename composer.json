@@ -11,10 +11,11 @@
     "license": "MIT",
     "require": {
         "php": "~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "ext-intl": "*",
         "magento/framework": "^103.0",
         "magento/module-backend": "*",
         "magento/module-config": "*",
-        "mago-assistant/magento2-mago": "*"
+        "mago-assistant/magento2-mago": "^1.2"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5 || ^11.0"

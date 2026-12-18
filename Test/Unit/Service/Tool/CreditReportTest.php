@@ -187,6 +187,26 @@ class CreditReportTest extends TestCase
         self::assertSame('inactive', $result['widget']['risk']);
     }
 
+    public function testACompanyWithoutAStatusIsNotCalledInactive(): void
+    {
+        $response = self::response();
+        unset($response['report']['companySummary']['companyStatus']);
+        unset($response['report']['companyIdentification']['basicInformation']['companyStatus']);
+
+        $result = $this->tool($response)->execute(['connect_id' => 'NL-X-1']);
+
+        self::assertSame('', $result['company']['status']);
+        self::assertNotSame('inactive', $result['widget']['risk']);
+    }
+
+    public function testOrderingAReportAsksForConfirmationBecauseItSpendsCredits(): void
+    {
+        $tool = new CreditReport($this->createStub(Client::class), $this->config(), $this->locale());
+
+        self::assertFalse($tool->isReadOnly());
+        self::assertFalse($tool->isReadOnlyAction(['connect_id' => 'NL-X-1']));
+    }
+
     public function testADaysBeyondTermsNumberIsReadToo(): void
     {
         $response = self::response();
@@ -215,7 +235,9 @@ class CreditReportTest extends TestCase
 
         $tool = new CreditReport($client, $this->config(), $this->locale());
 
-        self::assertArrayHasKey('error', $tool->execute(['connect_id' => '../authenticate']));
+        foreach (['../authenticate', '..', 'NL..1', '.NL-X-1', 'NL-X-1-', str_repeat('A', 61)] as $connectId) {
+            self::assertArrayHasKey('error', $tool->execute(['connect_id' => $connectId]), $connectId);
+        }
         self::assertArrayHasKey('error', $tool->execute([]));
     }
 
@@ -225,9 +247,9 @@ class CreditReportTest extends TestCase
         $client->expects(self::never())->method('get');
 
         $tool = new CreditReport($client, $this->config(), $this->locale());
-        $error = $tool->execute(['connect_id' => 'connectid_1'])['error'];
+        $error = $tool->execute(['connect_id' => 'creditsafeid_1'])['error'];
 
-        self::assertStringContainsString('mago:// directly in front of connectid_1', $error);
+        self::assertStringContainsString('mago:// directly in front of creditsafeid_1', $error);
     }
 
     public function testAnApiFailureIsReturnedAsAnError(): void

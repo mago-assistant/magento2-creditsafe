@@ -17,8 +17,8 @@ use MagoAssistant\Mago\Service\Privacy\PiiClass;
  */
 class SearchCompany implements AvailabilityAwareToolInterface
 {
-    private const DEFAULT_LIMIT = 10;
-    private const MAX_LIMIT = 25;
+    /** Fixed: asked to pick a size, the model asked for a single match and hid the rest */
+    private const PAGE_SIZE = 10;
 
     public function __construct(
         private readonly Client $client,
@@ -80,11 +80,6 @@ class SearchCompany implements AvailabilityAwareToolInterface
                     'type' => 'string',
                     'description' => 'Postcode, only together with name',
                 ],
-                'limit' => [
-                    'type' => 'integer',
-                    'description' => 'Maximum number of matches, 1 to ' . self::MAX_LIMIT
-                        . ' (default ' . self::DEFAULT_LIMIT . ')',
-                ],
             ],
             'required' => ['country'],
         ];
@@ -122,7 +117,7 @@ class SearchCompany implements AvailabilityAwareToolInterface
     public function getFieldClassification(string $action = ''): array
     {
         $tokenTypes = [
-            'connect_id' => 'connectid',
+            'connect_id' => 'creditsafeid',
             'name' => 'name',
             'address' => 'address',
             'reg_number' => 'regnumber',
@@ -134,7 +129,7 @@ class SearchCompany implements AvailabilityAwareToolInterface
             'date_of_latest_accounts' => 'date',
         ];
 
-        return ['country' => [PiiClass::PUBLIC], 'total' => [PiiClass::PUBLIC]]
+        return ['country' => [PiiClass::PUBLIC], 'total' => [PiiClass::PUBLIC], 'shown' => [PiiClass::PUBLIC]]
             + array_map(static fn (string $type) => [PiiClass::TOKENISE, $type], $tokenTypes);
     }
 
@@ -146,15 +141,15 @@ class SearchCompany implements AvailabilityAwareToolInterface
             . 'answer exactly as it came back and never guess what it stands for. With more than one match, ask '
             . 'which of these companies they want the credit report for, followed by a choices widget with one '
             . 'option per match, instead of a list. Make each label a short request for that company\'s credit '
-            . 'report, shaped like "<credit report for> mago://name_1 (mago://status_1) · mago://connectid_1" '
+            . 'report, shaped like "<credit report for> mago://name_1 (mago://status_1) · mago://creditsafeid_1" '
             . 'with that match\'s own tokens, the part in angle brackets written in the language of your answer '
             . 'and starting with a capital letter. Let "other" refine the search. A click sends the label as the '
             . 'user\'s next message: that is how the connect_id reaches you, since by then you no longer see this '
             . 'tool result, and its wording keeps the conversation in the user\'s language. Never swap the tokens '
             . 'of two matches. With one match, show its name, registration number, address, status and '
             . 'connect_id, and ask whether to order its report. The registration number is not a connect_id, and '
-            . 'never ask the user to type either. When total is larger than the number of companies shown, say so '
-            . 'and suggest a more specific search. When nothing is found, say that Creditsafe found no match, not '
+            . 'never ask the user to type either. When shown says fewer companies are shown than were found, say '
+            . 'so with both numbers and suggest a more specific search. When nothing is found, say that Creditsafe found no match, not '
             . 'that the company does not exist.';
     }
 
@@ -174,13 +169,10 @@ class SearchCompany implements AvailabilityAwareToolInterface
             return ['error' => 'creditsafe_search_company needs a reg_number, vat_number or name'];
         }
 
-        $limit = (int)($params['limit'] ?? self::DEFAULT_LIMIT);
-        $limit = $limit < 1 ? self::DEFAULT_LIMIT : min($limit, self::MAX_LIMIT);
-
         try {
             $response = $this->client->get(
                 '/companies',
-                ['countries' => $country, ...$query, 'page' => 1, 'pageSize' => $limit]
+                ['countries' => $country, ...$query, 'page' => 1, 'pageSize' => self::PAGE_SIZE]
             );
         } catch (CreditsafeException $e) {
             return ['error' => $e->getMessage()];
@@ -193,9 +185,12 @@ class SearchCompany implements AvailabilityAwareToolInterface
             }
         }
 
+        $total = max((int)($response['totalSize'] ?? 0), count($companies));
+
         return [
             'country' => $country,
-            'total' => (int)($response['totalSize'] ?? count($companies)),
+            'total' => $total,
+            'shown' => sprintf('%d of %d', count($companies), $total),
             'companies' => $companies,
         ];
     }

@@ -98,9 +98,13 @@ class CreditReport implements AvailabilityAwareToolInterface
         return 'MagoAssistant_Creditsafe::report';
     }
 
+    /**
+     * Not read-only: a report uses up paid Creditsafe credits, so Mago asks the administrator to
+     * confirm every order before it is placed.
+     */
     public function isReadOnly(): bool
     {
-        return true;
+        return false;
     }
 
     /**
@@ -108,7 +112,7 @@ class CreditReport implements AvailabilityAwareToolInterface
      */
     public function isReadOnlyAction(array $input): bool
     {
-        return true;
+        return false;
     }
 
     /**
@@ -123,7 +127,7 @@ class CreditReport implements AvailabilityAwareToolInterface
     public function getFieldClassification(string $action = ''): array
     {
         $tokenTypes = [
-            'connect_id' => 'connectid',
+            'connect_id' => 'creditsafeid',
             'report_date' => 'date',
             'name' => 'name',
             'address' => 'address',
@@ -190,7 +194,8 @@ class CreditReport implements AvailabilityAwareToolInterface
     public function execute(array $params): array
     {
         $connectId = Params::string($params, 'connect_id');
-        if ($connectId === '' || preg_match('/^[A-Za-z0-9 _.-]{1,60}$/', $connectId) !== 1) {
+        // Separators only between letters and digits: ".." would climb out of /companies/
+        if (strlen($connectId) > 60 || preg_match('/^[A-Za-z0-9]+(?:[ _.-][A-Za-z0-9]+)*$/', $connectId) !== 1) {
             return ['error' => 'creditsafe_get_credit_report needs the connect_id of a company from '
                 . 'creditsafe_search_company'];
         }
@@ -298,6 +303,11 @@ class CreditReport implements AvailabilityAwareToolInterface
             ? ($status['status']['description'] ?? $status['status']['status'] ?? '')
             : ($status['status'] ?? '');
         $isActive = $status['isActive'] ?? null;
+        $statusText = Values::text($statusValue);
+        // Without any status the company is not called inactive: only a status that says so warns
+        if (!is_bool($isActive)) {
+            $isActive = $statusText === '' || strcasecmp($statusText, 'active') === 0;
+        }
 
         return [
             'name' => Values::text($summary['businessName'] ?? $basic['businessName'] ?? ''),
@@ -307,9 +317,9 @@ class CreditReport implements AvailabilityAwareToolInterface
             ),
             'vat_number' => Values::text($basic['vatRegistrationNumber'] ?? ''),
             'country' => Values::text($summary['country'] ?? $basic['country'] ?? ''),
-            'status' => Values::text($statusValue),
+            'status' => $statusText,
             'status_description' => Values::text($status['description'] ?? ''),
-            'is_active' => is_bool($isActive) ? $isActive : strcasecmp(Values::text($statusValue), 'active') === 0,
+            'is_active' => $isActive,
             'legal_form' => Values::text($basic['legalForm']['description'] ?? ''),
             'registration_date' => $this->date(Values::date($basic['companyRegistrationDate'] ?? '')),
             'main_activity' => Values::text($summary['mainActivity']['description'] ?? ''),
